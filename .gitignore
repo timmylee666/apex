@@ -1,0 +1,6 @@
+node_modules/
+/audio-check/cache/
+/fx-check/cache/
+/promo/
+/*.zip
+/*.mp4

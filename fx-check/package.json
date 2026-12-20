@@ -1,0 +1,6 @@
+{
+  "dependencies": {
+    "@napi-rs/canvas": "^1.2.1",
+    "glslang-validator-prebuilt-predownloaded": "^0.0.2"
+  }
+}

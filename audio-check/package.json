@@ -1,0 +1,6 @@
+{
+  "dependencies": {
+    "node-web-audio-api": "^1.0.7",
+    "web-audio-engine": "^0.13.4"
+  }
+}

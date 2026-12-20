@@ -1,0 +1,490 @@
+"use strict";
+const clamp=(v,l,h)=>Math.max(l,Math.min(h,v));
+const config={width:13,driftTurn:1.8,driftSteerRate:7.5,recovery:4,engine:8.8,brake:13,grip:12,drag:.00155,wheelbase:2.7};
+// Closed Catmull-Rom spline resampled at approximately one metre intervals.
+function circuit(points){
+  const raw=[];
+  let length=0, last;
+  for(let i=0;i<points.length;i++){
+    const [a,b,c,d]=[-1,0,1,2].map(j=>points[(i+j+points.length)%points.length]);
+    for(let k=0;k<500;k++){
+      const t=k/500;
+      const [x,z]=[0,1].map(j=>b[j]+.5*t*(c[j]-a[j]+t*(2*a[j]-5*b[j]+4*c[j]-d[j]+t*(3*(b[j]-c[j])+d[j]-a[j]))));
+      if(last)length+=Math.hypot(x-last.x,z-last.z);
+      raw.push(last={x,z,s:length});
+    }
+  }
+  length+=Math.hypot(last.x-raw[0].x,last.z-raw[0].z);
+  raw.push({...raw[0],s:length});
+  const line=[];
+  const count=2*Math.round(length/2);
+  for(let j=0,i=1;j<count;j++){
+    const s=j*length/count;
+    while(raw[i].s<s)i++;
+    const a=raw[i-1],b=raw[i],f=(s-a.s)/(b.s-a.s);
+    line.push({x:a.x+(b.x-a.x)*f,z:a.z+(b.z-a.z)*f});
+  }
+  const n=line.length, get=i=>line[(i%n+n)%n];
+  line.forEach((p,i)=>{
+    const a=get(i-2),b=get(i+2),h=Math.atan2(b.x-a.x,b.z-a.z);
+    Object.assign(p,{h,sin:Math.sin(h),cos:Math.cos(h)});
+  });
+  line.forEach((p,i)=>{
+    const delta=get(i+2).h-get(i-2).h;
+    p.curve=Math.atan2(Math.sin(delta),Math.cos(delta))/4;
+  });
+  // A racing line rounds off short curvature spikes in the centreline.
+  // Blend the local turn with the heading change across a 20 m arc.
+  line.forEach((p,i)=>{
+    const delta=get(i+10).h-get(i-10).h;
+    p.arc=Math.atan2(Math.sin(delta),Math.cos(delta))/20;
+  });
+  // Join nearby same-direction apexes and taper the drift on both sides.
+  // Circular indexing also covers bends that straddle the finish line.
+  line.forEach((p,i)=>{
+    const k=Math.abs(p.arc);
+    const shallow=clamp((k-.0016)/.002,0,1);
+    const angle=.235+.21*clamp((k-.004)/.026,0,1);
+    p.drift=Math.sign(p.arc)*angle*shallow*shallow*(3-2*shallow);
+  });
+  function at(s){
+    const i=Math.floor(s),a=get(i),b=get(i+1),t=s-i;
+    const h=a.h+t*Math.sin(b.h-a.h);
+    return {x:a.x+t*(b.x-a.x),z:a.z+t*(b.z-a.z),h,sin:Math.sin(h),cos:Math.cos(h),curve:a.curve};
+  }
+  // Scenery uses sparse centreline samples in world coordinates (Z reversed).
+  function nearRoad(x,z,stride,radiusSquared){
+    for(let i=0;i<n;i+=stride){
+      const p=line[i],dx=p.x-x;
+      if(dx*dx<radiusSquared&&dx*dx+(p.z+z)**2<radiusSquared)return true;
+    }
+    return false;
+  }
+  return {line,n,get,at,nearRoad};
+}
+const routes=[
+  {name:"松岭环道",tag:"松林 · 综合弯道",surface:1,path:circuit([[0,0],[0,115],[96,225],[290,250],[385,160],[330,25],[425,-125],[355,-230],[210,-205],[152,-85],[60,-160],[0,-105]])},
+  {name:"赤岩峡谷",tag:"荒漠 · 高速长直道",surface:.98,path:circuit([[0,0],[0,190],[65,244],[354,234],[430,152],[339,79],[198,44],[178,-39],[401,-102],[385,-201],[82,-225],[0,-165]])},
+  {name:"上海夜赛",tag:"外滩 · 陆家嘴双桥环线",surface:1.03,path:circuit([[-480,110],[-392,124],[-303,140],[-226,161],[-150,199],[-118,247],[-57,301],[21,362],[72,353],[127,307],[209,339],[289,356],[369,344],[399,301],[415,244],[454,188],[458,143],[403,105],[330,72],[260,45],[215,25],[190,-9],[162,-33],[111,-48],[9,-61],[-50,-68],[-105,-30],[-158,6],[-205,-1],[-222,-42],[-186,-94],[-110,-152],[-42,-211],[5,-277],[-14,-325],[-102,-361],[-198,-363],[-264,-318],[-336,-242],[-414,-163],[-477,-98],[-509,-36],[-520,43]])},
+  {name:"冰湖雪径",tag:"雪原 · 低抓地发卡弯",surface:.77,path:circuit([[0,0],[0,118],[70,199],[157,139],[260,222],[406,182],[391,106],[257,31],[360,-41],[424,-158],[323,-223],[225,-145],[224,-43],[130,-32],[75,-171],[0,-123]])}
+];
+const fleet=[
+  {brand:"Ferrari",name:"458 Spider",style:"均衡灵活，容易起漂",paint:"#e20812",engine:8.8,brake:13,grip:12,recovery:4,drag:.00155,wheelbase:2.7,steering:4,driftTurn:1.8,slipGain:.68},
+  {brand:"Lamborghini",name:"Aventador SVJ",style:"起步强劲，高速沉稳",paint:"#79c534",engine:11.8,brake:14,grip:13,recovery:6.5,drag:.00162,wheelbase:2.7,steering:3.25,driftTurn:1.52,slipGain:.49},
+  {brand:"Porsche",name:"911 GT3 RS",style:"转向敏捷，制动与抓地出色",paint:"#e4e6eb",engine:9.4,brake:17,grip:16,recovery:5,drag:.00185,wheelbase:2.46,steering:5.7,driftTurn:1.66,slipGain:.58},
+  {brand:"McLaren",name:"P1",style:"极速高，甩尾幅度大",paint:"#ff780c",engine:11,brake:15,grip:12.5,recovery:3,drag:.00128,wheelbase:2.67,steering:4.7,driftTurn:1.98,slipGain:.78},
+  {brand:"Audi",name:"R8 V10",style:"出弯牵引强，高速转向稳定",paint:"#1462dc",engine:10.2,brake:16,grip:15,recovery:6,drag:.00149,wheelbase:2.63,steering:3.9,driftTurn:1.59,slipGain:.53,cockpit:1},
+  {brand:"Mazda",name:"RX-7",style:"短轴灵活，适合连续漂移",paint:"#ffbf14",engine:8.2,brake:12.5,grip:11,recovery:3.5,drag:.00176,wheelbase:2.45,steering:5.1,driftTurn:2.08,slipGain:.85,cockpit:2}
+];
+let track=routes[0].path;
+// Conditions are interpolated on the physics clock, independently of rendering.
+const climates=[
+  {name:"晴天",hint:"干燥路面，抓地稳定",grip:1,braking:1,drive:1,returnRate:1,slide:1,rain:0,snow:0,fog:0},
+  {name:"浓雾",hint:"湿冷路面，视距缩短",grip:.91,braking:.9,drive:.96,returnRate:.87,slide:1.07,rain:0,snow:0,fog:1},
+  {name:"雨天",hint:"高速易滑，提前制动",grip:.78,braking:.74,drive:.86,returnRate:.68,slide:1.2,rain:1,snow:0,fog:0},
+  {name:"雪天",hint:"低附着，轻踩油门，缓打方向",grip:.57,braking:.54,drive:.66,returnRate:.46,slide:1.37,rain:0,snow:1,fog:0},
+  {name:"动态",hint:"晴 → 雾 → 雨 → 雪，每 40 秒变化"}
+];
+const weather={};
+const factors=["grip","braking","drive","returnRate","slide","rain","snow","fog"];
+function setClimate(mode){
+  weather.mode=Number.isInteger(mode)&&climates[mode]?mode:0;
+  weather.elapsed=0;
+  advanceClimate(0);
+}
+function advanceClimate(dt){
+  if(dt&&weather.mode!==4)return;
+  weather.elapsed=(weather.elapsed+dt)%160;
+  const phase=weather.elapsed/40;
+  const i=weather.mode===4?Math.floor(phase):weather.mode,j=(i+1)%4;
+  const k=clamp((phase%1-.7)/.3,0,1),t=k*k*(3-2*k);
+  weather.current=i;weather.next=j;weather.blend=t;
+  for(const key of factors)weather[key]=climates[i][key]*(1-t)+climates[j][key]*t;
+}
+setClimate(0);
+function roadGrip(speed){
+  // Additional loss of lateral grip as a wet tire builds speed.
+  return weather.grip-.105*weather.rain*clamp((speed-22)/38,0,1);
+}
+function selectTrack(i){
+  track=routes[i].path;config.surface=routes[i].surface;
+}
+Object.assign(config,fleet[0],{surface:1});
+// Secondary motion uses the same 120 Hz clock as the driving model.
+// Distances are integrated per wheel so they stay continuous across the finish line.
+function chassis(b,dt,oldSpeed,yaw,spec,braking,hand){
+  const m=b.motion;
+  const accel=clamp((b.v-oldSpeed)/dt,-21,14),lat=clamp(yaw*b.v,-18,18);
+  const stiffness=spec.steering/4;
+  function spring(axis,goal,frequency){
+    const rate=axis+"Rate";
+    m[rate]+=dt*(frequency*frequency*(goal-m[axis])-1.48*frequency*m[rate]);
+    m[axis]+=m[rate]*dt;
+  }
+  const kerb=Math.abs(b.x) > config.width/2-.96&&Math.abs(b.x)<config.width/2+1.55;
+  const bump=Math.min(1,b.v/8)*(kerb?.009*Math.sin(b.s*6.28):b.off?.005*Math.sin(b.s*10):0);
+  spring("pitch",accel*.00113/stiffness,15+stiffness*3);
+  spring("roll",lat*.00164/stiffness+bump*Math.sign(b.x),14+stiffness*3);
+  spring("lift",bump-.008*Math.min(1,b.v*b.v/4300),29);
+  m.braking=!!braking;
+  const target=Math.atan(spec.wheelbase*yaw/Math.max(b.v,2))-b.slip*.48;
+  m.steering+=(clamp(target,-.5,.5)-m.steering)*(1-Math.exp(-dt*18));
+  const distance=b.v*dt,forward=Math.cos(b.slip),sideways=distance*Math.sin(m.steering);
+  for(let i=0;i<4;i++){
+    const front=i<2,side=i%2?1:-1;
+    const path=distance*(forward-side*.86*yaw/Math.max(b.v,2));
+    m.travel[i]+=front?Math.hypot(path,sideways):hand?0:path;
+  }
+}
+function fresh(){
+  return {nitro:1,boosting:false,boostFx:0,refillDelay:0,boostEmpty:false,motion:{pitch:0,pitchRate:0,roll:0,rollRate:0,lift:0,liftRate:0,steering:0,travel:[0,0,0,0],braking:false},slip:0,score:0,s:0,x:0,v:0,angle:0,steer:0,time:0,lap:1,last:0,off:false,hit:0};
+}
+// One tank lasts four seconds. A dry tank requires a fresh press so
+// regeneration cannot cause repeated one-frame bursts.
+function nitrous(car,key,dt){
+  if(!key.shift)car.boostEmpty=false;
+  const allowed=!car.off&&!car.hit&&!key.s&&!key[" "];
+  car.boosting=!!key.shift&&allowed&&!car.boostEmpty&&car.nitro>0;
+  let thrust=0;
+  if(car.boosting){
+    const burn=Math.min(car.nitro,dt/4);
+    car.nitro-=burn;
+    if(car.nitro<1e-9){car.nitro=0;car.boostEmpty=true}
+    car.refillDelay=2;
+    thrust=12*burn*4/dt;
+  }else{
+    car.refillDelay=Math.max(0,car.refillDelay-dt);
+    if(car.v>4&&!car.off&&!car.hit){
+      const slide=clamp((Math.abs(car.slip)-.14)*3,0,1)*clamp(car.v/15,0,1);
+      car.nitro=Math.min(1,car.nitro+dt*((car.refillDelay===0?.04:0)+slide*.21));
+    }
+  }
+  car.boostFx+=(Number(car.boosting)-car.boostFx)*(1-Math.exp(-dt*(car.boosting?10:6)));
+  return thrust;
+}
+// Frenet coordinates. Distances in metres, angles in radians, time in seconds.
+function step(car,key,dt){
+  const oldSpeed=car.v;
+  const c=config,p=track.get(Math.floor(car.s));
+  car.off=Math.abs(car.x)>c.width/2;
+  const target=Number(!!key.d)-Number(!!key.a);
+
+  const brake=key.s;
+  const hand=key[" "];
+  const drift=hand ? clamp((car.v-6)/10,0,1) : 0;
+  const steerStep=(c.steering+(c.driftSteerRate-c.steering)*drift)*dt;
+  car.steer+=clamp(target-car.steer,-steerStep,steerStep);
+  // Body yaw relative to the velocity vector. Rear grip recovers on release.
+  const lateral=roadGrip(car.v);
+  const loose=clamp((car.v-9)/27,0,1)*(1-lateral);
+  const slide=car.steer*(drift*c.slipGain*weather.slide+(1-drift)*loose*(brake?.49:.29));
+  car.slip+=(slide-car.slip)*(1-Math.exp(-dt*(hand?8:c.recovery*weather.returnRate)));
+  if(Math.abs(car.slip)>.14&&!car.off&&!car.hit)car.score+=Math.abs(car.slip)*car.v*dt*5;
+  const boost=nitrous(car,key,dt);
+  const accel=brake?-c.brake*weather.braking:(key.w||key.shift)?c.engine*weather.drive+boost:0;
+  car.v=Math.max(0,car.v+dt*(accel-(hand?6*weather.braking:0)-Math.abs(car.slip)*3-.55-c.drag*car.v**2-(car.off?3+car.v*.25:0)));
+  const grip=c.grip*c.surface*lateral*(car.off?.58:1)*(brake?.8:1);
+  // Increase path rotation independently of visual body slip.
+  const turn=car.steer*(1+(c.driftTurn-1)*drift)+car.slip*(hand?.28:.58);
+  const yaw=turn*Math.min(car.v*.45/c.wheelbase,grip/Math.max(1,car.v));
+  const ds=car.v*Math.cos(car.angle)*dt/Math.max(.5,1-p.curve*car.x);
+  car.angle=clamp(car.angle+yaw*dt-p.curve*ds,-1.2,1.2);
+  car.x+=car.v*Math.sin(car.angle)*dt;
+  const limit=c.width/2+2;
+  car.hit=Math.max(0,car.hit-dt);
+  if(Math.abs(car.x)>limit){
+    car.x=Math.sign(car.x)*(limit-.05);
+    car.angle=-Math.sign(car.x)*.09;
+    car.v*=.55;
+    car.slip=0;car.hit=.45;
+  }
+  chassis(car,dt,oldSpeed,yaw,c,brake,hand);
+  if(car.v||car.time)car.time+=dt;
+  car.s+=ds;
+  if(car.s>=track.n){
+    car.s-=track.n;car.last=car.time;car.time=0;car.lap++;
+    return true;
+  }
+  return false;
+}
+if(typeof module!=="undefined")module.exports={track,step,fresh};
+
+
+const difficulties=[
+  {name:"新手",pace:.68,brake:.58,shift:2.6,margin:10,tune:0,arc:0,attack:.18,react:.075},
+  {name:"进阶",pace:.97,brake:.88,shift:4.5,margin:7,tune:.20,arc:.35,attack:.67,react:.055},
+  {name:"专家",pace:.995,brake:.96,shift:5.3,margin:6.4,tune:.55,arc:.62,attack:.86,react:.04},
+  {name:"冠军",pace:1,brake:.99,shift:6,margin:5.8,tune:1,arc:.84,attack:1,react:.032}
+];
+function grid(selected=0,level=1){
+  return [1,2,3].map((offset,i)=>{
+    const id=(selected+offset)%fleet.length,stock=fleet[id],lane=i%2?2.3:-2.3;
+    const skill=difficulties[level];
+    // Fixed garage builds, independent of the player's speed or race position.
+    const upgrade=(value,max)=>value+(max-value)*skill.tune;
+    const spec={...stock,engine:upgrade(stock.engine,13),
+      brake:upgrade(stock.brake,20),grip:upgrade(stock.grip,18)};
+    return {...fresh(),id,spec,s:7+i*7,x:lane,color:spec.paint,lane,skill,
+      pace:skill.pace*[.99,1,.965][i],burst:0,boostWait:0,lateral:0,driftDir:0,handTime:0,planIn:0,passing:null};
+  });
+}
+function gap(a,b){
+  let d=b.s-a.s;
+  return d-track.n*Math.round(d/track.n);
+}
+// Plan braking distance and the entry, apex and exit of upcoming corners.
+function planLine(b){
+  const {skill,spec,pace}=b;
+  const grip=spec.grip*config.surface*roadGrip(b.v)*pace*(1-.12*weather.fog);
+  const decel=spec.brake*weather.braking*skill.brake;
+  // Arcade drift assist: carry more speed through the bend. Taper the
+  // allowance on slippery roads and leave straight-line speed unchanged.
+  const attack=skill.attack*roadGrip(b.v)*config.surface;
+  const hold=attack*.92;
+  let speed2=(spec.engine*weather.drive-.55)/spec.drag*(pace*(1-.16*weather.fog))**2;
+  let near=0,far=0;
+  const entry=clamp(b.v*.6,9,26);
+  const limit=Math.max(150,b.v*b.v/(2*decel)+12+25*hold);
+  const start=Math.floor(b.s),reaction=b.v*(skill.react+.015),coastLimit=clamp(b.v*.55,12,25);
+  for(let i=0;i<=limit;i+=4){
+    const point=track.get(start+i);
+    const k=point.curve+(point.arc-point.curve)*skill.arc;
+    const radius=1/Math.max(.0001,Math.abs(k));
+    const drift=clamp(Math.abs(point.drift)/.22,0,1);
+    const lineRadius=Math.max(4,radius-b.x*Math.sign(k)*(1-skill.arc));
+    const cornerLimit=grip*(lineRadius+drift*attack*(24+.14*lineRadius));
+    // Finish the bulk of braking before turn-in. Ease off the brakes
+    // over the last half-second so the driven wheels can hold the slide.
+    const room=Math.max(0,i-reaction);
+    const coast=Math.min(room,coastLimit)*drift*hold;
+    speed2=Math.min(speed2,cornerLimit+2*decel*(room-coast));
+    if(i<=entry)near+=k*4;
+    else if(i<=entry*3)far+=k*4;
+  }
+  b.targetSpeed=Math.sqrt(speed2);
+  const line=clamp(near*5.6-far*1.65,-1,1);
+  b.targetLane=clamp(b.lane*.36+line*3.1*pace,-4,4);
+}
+function planPass(b,all,leader){
+  const edge=config.width/2-1.25;
+  let bestCost=Infinity;
+  const separation=gap(b,leader);
+  const leadTime=clamp(separation/Math.max(1,b.v-leader.v),0,.65);
+  const drift=leader.lateral??leader.v*Math.sin(leader.angle);
+  const projected=leader.x+clamp(drift*leadTime,-.85,.85)*b.skill.arc;
+  for(const sign of [-1,1]){
+    if(separation<7.5&&sign*(b.x-leader.x)<0)continue;
+    if(leader.v<2&&separation<16&&Math.abs(b.x-leader.x)>2&&sign*(b.x-leader.x)<0)continue;
+    const lane=clamp(projected+sign*(3.15+.22*b.skill.arc),-edge,edge);
+    if(Math.abs(lane-leader.x)<2.55)continue;
+    const duration=Math.min(1.6,Math.abs(lane-b.x)/b.skill.shift+.22);
+    const blocked=all.some(o=>{
+      if(o===b||o===leader)return false;
+      const now=gap(b,o),then=now+(o.v-b.v)*duration;
+      const across=(o.x-b.x)*(o.x-lane)<=0||Math.abs(o.x-lane)<2.35;
+      return across&&Math.min(now,then)<8&&Math.max(now,then)>-7;
+    });
+    if(blocked)continue;
+    // Prefer an unobstructed exit, especially when passing into a bend.
+    const traffic=all.some(o=>o!==b&&o!==leader&&gap(leader,o)>0&&
+      gap(leader,o)<24&&Math.abs(o.x-lane)<2.4&&o.v<b.targetSpeed);
+    const cost=Math.abs(lane-b.x)+(.52+.4*b.skill.arc)*Math.abs(lane-b.targetLane)
+      +(traffic?6*b.skill.arc:0);
+    if(cost<bestCost){bestCost=cost;b.passLane=lane;b.passing=leader}
+  }
+}
+// Lead the steering response by roughly one time constant. Interpolate
+// across samples so a linked left/right sequence crosses zero smoothly.
+function driftCorner(b,clear,dt){
+  const look=b.s+b.v*(.115-.025*b.skill.arc);
+  const i=Math.floor(look),a=track.get(i).drift;
+  const profile=a+(track.get(i+1).drift-a)*(look-i);
+  const dir=Math.sign(profile);
+  const moving=clamp((b.v-1.5)/4.5,0,1);
+  const gain=.94+.16*(b.spec.slipGain-.49)+.06*b.skill.arc;
+  const limit=Math.abs(b.x)>4.7?.18:clear?.46:.215;
+  const target=dir*Math.min(limit,Math.abs(profile)*gain*Math.sqrt(weather.slide))*moving;
+  if(Math.abs(target)<.055){
+    b.driftDir=0;
+    b.handTime=0;
+  }else if(Math.abs(target)>.15&&dir!==b.driftDir){
+    b.driftDir=dir;
+    b.handTime=clear&&b.v>10?.075-.05*b.skill.attack:0;
+  }
+  if(!clear||moving<1)b.handTime=0;
+  const rate=target*b.slip<0?16:clear?9+b.skill.arc*3:14;
+  b.slip+=(target-b.slip)*(1-Math.exp(-rate*dt));
+  const hand=b.handTime>0;
+  b.handTime=Math.max(0,b.handTime-dt);
+  return hand;
+}
+// Choose a burst only when both the braking plan and the passing lane
+// leave room to accelerate. Release between bursts, just like a Shift press.
+function rivalNitrous(b,speed,blocked,hand,dt){
+  const attack=b.skill.attack;
+  b.boostWait=Math.max(0,b.boostWait-dt);
+  const margin=speed-b.v;
+  const open=!blocked&&!hand&&!b.hit&&b.v>8&&Math.abs(b.slip)<.27&&
+    Math.abs(b.x)<4.95&&margin>1.2;
+  if(!b.burst&&open&&!b.boostWait&&!b.boostEmpty){
+    const passing=b.passing&&gap(b,b.passing)>0;
+    const reserve=passing?.09:.26-.12*attack;
+    if(b.nitro>=reserve&&margin>(passing?4:9-3*attack)){
+      b.burst=.58+.85*attack+(passing?.38:0);
+    }
+  }
+  const thrust=nitrous(b,{shift:open&&b.burst>0,s:speed<b.v," ":hand},dt);
+  if(b.burst>0){
+    b.burst=Math.max(0,b.burst-dt);
+    if(!open||!b.nitro||!b.burst){
+      b.burst=0;
+      b.boostWait=1.65-attack;
+    }
+  }
+  return thrust;
+}
+function race(player,bots,dt){
+  const all=[player,...bots];
+  for(const b of bots){
+    b.hit=Math.max(0,b.hit-dt);
+    b.planIn-=dt;
+    if(b.planIn<=0){
+      planLine(b);
+      b.planIn=b.skill.react;
+      if(b.passing){
+        const g=gap(b,b.passing);
+        const crossing=g>0&&g<7.5&&(b.x-b.passing.x)*(b.passLane-b.passing.x)<0;
+        if(crossing||!all.includes(b.passing)||g< -7||g>50||Math.abs(b.passLane-b.passing.x)<2.2)b.passing=null;
+      }
+      // A slower car in the chosen gap takes priority over the original pass.
+      {
+        let leader=null,closest=b.passing?Math.min(35,Math.max(12,gap(b,b.passing))):clamp(16+b.v*(.6+.47*b.skill.arc+.26*b.skill.attack),22,64);
+        for(const o of all){
+          const g=gap(b,o);
+          const inPath=Math.abs(o.x-b.x)<(o===player?2.95:2.55)||Math.abs(o.x-(b.passing?b.passLane:b.targetLane))<2.45;
+          if(g>0&&g<closest&&inPath&&o!==b.passing&&
+             (b.passing?o.v+3<b.v||o.v<4:b.targetSpeed>o.v+1.5-b.skill.arc-.5*b.skill.attack||b.v>o.v+2)){
+            leader=o;closest=g;
+          }
+        }
+        // A stopped player takes priority over passing a queued rival.
+        if(player.v<2&&b.v<3&&gap(b,player)>0&&gap(b,player)<16)leader=player;
+        if(leader){b.passing=null;planPass(b,all,leader)}
+      }
+    }
+    let lane=b.passing?b.passLane:b.targetLane;
+    // Keep lateral clearance as the player turns across a passing line.
+    const ahead=gap(b,player),side=b.x-player.x;
+    if(ahead>-6&&ahead<12&&Math.abs(side)>1.2&&Math.abs(side)<3.1){
+      lane=player.x+Math.sign(side)*Math.max(3.1,Math.sign(side)*(lane-player.x));
+    }
+    // Clear the nearest side of a stopped car even if a queued rival
+    // occupies the next lane behind us.
+    if(player.v<2&&b.v<3&&ahead>0&&ahead<16&&Math.abs(side)>2){
+      lane=player.x+Math.sign(side)*3.35;
+    }
+    // Leave a stopped teammate a route around a parked car. A queued
+    // passer can move out to the road edge without crossing its leader.
+    if(b.v<2&&b.passing&&b.passing!==player&&b.passing.v<2&&
+       gap(b,b.passing)>0&&gap(b,b.passing)<8&&Math.abs(b.x)>Math.abs(b.passing.x)){
+      lane=Math.sign(b.x)*5.2;
+    }
+    let speed=b.targetSpeed,clear=true,blocked=false;
+    const shiftLimit=Math.min(Math.max((b.passing||(ahead>0&&ahead<12))?1.5:0,b.v*.23),b.skill.shift*weather.grip);
+    // Steer into the slide to hold the planned line instead of drifting wide.
+    const correction=b.slip*b.v*.12;
+    const desired=clamp((lane-b.x)*(2.7+b.skill.arc)+correction,-shiftLimit,shiftLimit);
+    const lateralStep=(9+4*b.skill.arc)*weather.grip*dt;
+    b.lateral+=clamp(desired-b.lateral,-lateralStep,lateralStep);
+    for(const other of all){
+      if(other===b)continue;
+      const distance=gap(b,other),dx=other.x-b.x;
+      const futureDx=dx+(other.v*Math.sin(other.angle)-b.lateral)*.32;
+      const overlap=Math.min(Math.abs(dx),Math.abs(futureDx));
+      if(Math.abs(distance)<12&&overlap<4.1)clear=false;
+      if(Math.abs(distance)<7.5&&Math.abs(dx)<2.45&&dx*(b.lateral-correction)>0)b.lateral=correction;
+      const closing=Math.max(0,b.v-other.v);
+      if(distance>0&&distance<12+closing*.7&&overlap<2.65)blocked=true;
+      const brakeRange=closing*(b.v+other.v)/(1.8*b.spec.brake*weather.braking)+15;
+      const clearance=other.v<2&&b.v<12?2.35:2.95;
+      if(distance>0&&distance<Math.max(65,brakeRange)&&(other===player?overlap<clearance:Math.abs(dx)<2.22)){
+        const room=Math.max(0,distance-b.skill.margin-(other===player?2.5:0));
+        speed=Math.min(speed,Math.sqrt(other.v**2+1.8*b.spec.brake*weather.braking*room));
+      }
+    }
+    const hand=driftCorner(b,clear,dt);
+    const oldV=b.v,oldAngle=b.angle;
+    // The line controller has to recover the outward motion of a slide.
+    const lateral=b.lateral-b.slip*b.v*.12;
+    b.x=clamp(b.x+lateral*dt,-5.25,5.25);
+    b.angle=Math.atan2(lateral,Math.max(5,b.v));
+    const boost=rivalNitrous(b,speed,blocked,hand,dt);
+    const drive=b.spec.engine*weather.drive*b.pace+boost-.55-b.spec.drag*b.v**2;
+    // Feed throttle through the slide instead of charging a second speed
+    // penalty after the controller has already reached its braking target.
+    const scrub=(1-.9*b.skill.attack)*(3*Math.abs(b.slip)+(hand?6*weather.braking:0));
+    b.v+=clamp(speed-b.v,-b.spec.brake*weather.braking*dt,(Math.max(0,drive)-scrub)*dt);
+    b.v=Math.max(0,b.v);
+    const curve=track.get(Math.floor(b.s)).curve;
+    const forward=b.v*Math.cos(b.angle)/Math.max(.5,1-curve*b.x);
+    const yaw=curve*forward+clamp((b.angle-oldAngle)/dt,-.38,.38);
+    chassis(b,dt,oldV,yaw,b.spec,oldV-b.v>dt*2,hand);
+    b.s+=forward*dt;
+    if(b.s>=track.n){b.s-=track.n;b.lap++}
+  }
+  for(let i=0;i<all.length;i++)for(let j=i+1;j<all.length;j++){
+    const a=all[i],b=all[j],d=gap(a,b),dx=b.x-a.x;
+    if(Math.abs(d)>=4.55||Math.abs(dx)>=2.06)continue;
+    if(Math.abs(d)>3.6){
+      const [back,front]=d>0?[a,b]:[b,a];
+      if(back.v>front.v){
+        if(back.v-front.v>3)a.hit=b.hit=.3;
+        back.v=front.v*.94;
+      }
+    }else{
+      const push=(2.07-Math.abs(dx))/2*Math.sign(dx||1);
+      a.x-=push;b.x+=push;
+      if(a===player)player.angle*=.85;
+    }
+  }
+}
+if(typeof module!=="undefined")Object.assign(module.exports,{grid,race,config,routes,fleet,selectTrack,weather,climates,setClimate,advanceClimate,roadGrip});
+
+
+
+
+const modes={
+  open:{name:"自由竞速",hint:"四车同场，不限圈数，刷新最佳单圈。"},
+  circuit:{name:"三圈竞速",hint:"四车跑满三圈，按冲线顺序排名。"},
+  knockout:{name:"末位淘汰",hint:"每 45 秒淘汰最后一名，留到最后获胜。"},
+  trial:{name:"单圈计时",solo:true,hint:"独自跑完一圈，挑战个人最快纪录。"},
+  drift:{name:"限时漂移",solo:true,hint:"90 秒内漂移得分，碰撞或出界时不计分。"}
+};
+function newEvent(mode){
+  return {mode,elapsed:0,cut:45,finishers:0,done:false,place:0,notice:"",noticeUntil:0};
+}
+function positionInRace(player,bots,event){
+  return 1+event.finishers+bots.filter(b=>b.lap>player.lap||b.lap===player.lap&&b.s>player.s).length;
+}
+function progressEvent(event,player,bots,dt){
+  if(event.done)return;
+  event.elapsed+=dt;
+  if(event.mode==="circuit"){
+    for(let i=bots.length-1;i>=0;i--)if(bots[i].lap>3){
+      if(player.lap<=3||bots[i].s>player.s)event.finishers++;
+      bots.splice(i,1);
+    }
+    if(player.lap>3){event.done=true;event.place=event.finishers+1}
+  }else if(event.mode==="knockout"&&event.elapsed+1e-7>=event.cut){
+    const last=[player,...bots].sort((a,b)=>a.lap-b.lap||a.s-b.s)[0];
+    if(last===player){event.done=true;event.place=bots.length+1}
+    else{
+      bots.splice(bots.indexOf(last),1);
+      event.notice=last.spec.name+" 已淘汰";event.noticeUntil=event.elapsed+3;
+      event.cut+=45;
+      if(!bots.length){event.done=true;event.place=1}
+    }
+  }else if(event.mode==="trial")event.done=player.lap>1;
+  else if(event.mode==="drift")event.done=event.elapsed+1e-7>=90;
+}
+if(typeof module!=="undefined")Object.assign(module.exports,{difficulties,modes,newEvent,positionInRace,progressEvent});
