@@ -243,7 +243,16 @@ for(const b of document.querySelectorAll("nav button")){
     b.classList.remove("held");input(b.dataset.key,false);
   };
 }
-nav.oncontextmenu=e=>e.preventDefault();
+// Driving uses pointer events only. Suppress native tap gestures without
+// cancelling the clicks needed by menu buttons, sliders and selectors.
+nav.addEventListener("touchstart",e=>{
+  if(e.cancelable)e.preventDefault();
+},{passive:false});
+for(const event of ["selectstart","contextmenu","dblclick"]){
+  document.addEventListener(event,e=>{
+    if(e.target.closest?.("button,nav,canvas"))e.preventDefault();
+  },true);
+}
 canvas.onclick=e=>{if(!garage&&!inMenu&&!session.done&&!paused&&(!touch||e.pointerType==="mouse"))pause(true)};
 document.addEventListener("visibilitychange",()=>{if(document.hidden&&!paused)pause(true)});
 addEventListener("blur",()=>{if(!garage&&!inMenu)pause(true);keys={}});

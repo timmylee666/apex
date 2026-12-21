@@ -1,6 +1,6 @@
 #pauseMenu{margin:auto;width:min(356px,90vw);max-height:94dvh;text-align:center;color:white;
   background:linear-gradient(150deg,#14283b,#081421);border:1px solid #ffffff30;border-top:4px solid #ff632d;
-  border-radius:14px;box-shadow:0 18px 64px #0008;padding:24px;touch-action:pan-y}
+  border-radius:14px;box-shadow:0 18px 64px #0008;padding:24px}
 #pauseMenu::backdrop{background:#020b17ad}
 .pauseBrand{font:italic 900 16px Arial;letter-spacing:2px;color:#b9ccdc}
 .pauseBrand i{color:#ff713b}
@@ -15,8 +15,16 @@
 :root{--top:env(safe-area-inset-top,0px);--bottom:env(safe-area-inset-bottom,0px);
   --left:env(safe-area-inset-left,0px);--right:env(safe-area-inset-right,0px)}
 body{overscroll-behavior:none}
+/* WebKit also applies its own selection and long-press defaults to controls. */
+button,button *,nav,#controls,#inspect,canvas{
+  -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;
+  -webkit-user-drag:none;-webkit-tap-highlight-color:transparent;
+}
+nav,nav button,#controls button,#inspect button,canvas{touch-action:none}
+button>*{pointer-events:none}
 main,section,#results>div{overscroll-behavior:contain}
-main button,section button,#results>div{touch-action:pan-y}
+/* Set this on each scroll container so double-tap zoom is disabled there too. */
+:root,body,main,section,dialog,#results>div,main button,section button{touch-action:manipulation}
 @media(any-pointer:coarse){
   nav{display:flex;bottom:calc(var(--bottom) + 8px);padding:0 calc(var(--right) + 6px) 0 calc(var(--left) + 6px);
     --gap:clamp(3px,1vw,10px);--key:min(82px,calc((100vw - var(--left) - var(--right) - 12px - 6 * var(--gap)) / 6))}

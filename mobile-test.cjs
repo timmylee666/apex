@@ -6,8 +6,31 @@ const p=await browser.newPage({isMobile:true,hasTouch:true,viewport:{width:390,h
 p.on("pageerror",e=>{console.error(e);process.exitCode=1});
 await p.addInitScript(()=>{localStorage.setItem("apex-muted","true");localStorage.setItem("apex-graphics","0");window.requestAnimationFrame=()=>1});
 await p.goto(require("url").pathToFileURL("index.html").href);
-await p.evaluate(()=>{if(!world)throw Error("world");start();frame(performance.now())});
 const tap=async s=>{const b=await p.locator(s).boundingBox();assert(b,s);await p.touchscreen.tap(b.x+b.width/2,b.y+b.height/2)};
+const scale=await p.evaluate(()=>{
+  // Allow browser zoom here so the test exercises touch-action independently.
+  document.querySelector('meta[name="viewport"]').content="width=device-width,initial-scale=1";
+  return visualViewport.scale;
+});
+const checkDoubleTap=async s=>{
+  await tap(s);await tap(s);
+  await p.waitForTimeout(350);
+  assert.equal(await p.evaluate(()=>visualViewport.scale),scale,s);
+};
+await checkDoubleTap("main header i");
+await tap("#enter");
+assert(await p.evaluate(()=>garage));
+await checkDoubleTap(".shopTitle b");
+await tap("#expand");
+await checkDoubleTap("#view");
+assert.equal(await p.evaluate(()=>orbit.zoom),1);
+await tap("#closer");
+assert(await p.evaluate(()=>orbit.zoom>1));
+await tap("#expand");
+await p.locator("#cancel").scrollIntoViewIfNeeded();
+await tap("#cancel");
+assert(await p.evaluate(()=>inMenu&&!garage));
+await p.evaluate(()=>{if(!world)throw Error("world");start();frame(performance.now())});
 const check=async()=>{
  const state=await p.evaluate(()=>{
    const b=overlay.getBoundingClientRect();
@@ -16,6 +39,19 @@ const check=async()=>{
  assert(state.slice(0,4).every(Boolean)&&state[4]<2&&state[5]<2,JSON.stringify(state));
 };
 const cdp=await p.context().newCDPSession(p);
+const throttle='nav [data-key="w"]';
+const nextView=await p.evaluate(()=>(viewMode+2)%views.length);
+await tap(throttle);await tap(throttle);
+await checkDoubleTap("#angle");
+assert.deepEqual(await p.evaluate(()=>[viewMode,!!keys.w,paused]),[nextView,false,false]);
+const pedal=await p.locator(throttle).boundingBox();
+await cdp.send("Input.dispatchTouchEvent",{type:"touchStart",touchPoints:[{x:pedal.x+pedal.width/2,y:pedal.y+pedal.height/2}]});
+await p.waitForTimeout(750);
+assert(await p.evaluate(()=>keys.w&&getSelection().isCollapsed&&
+  [...document.querySelectorAll("button")].every(b=>getComputedStyle(b).userSelect==="none")));
+await cdp.send("Input.dispatchTouchEvent",{type:"touchEnd",touchPoints:[]});
+assert(await p.evaluate(()=>!keys.w&&!heldPointers.size));
+console.log("double tap, long press and release OK");
 const points=await p.evaluate(()=>["a","w"].map((key,id)=>{const r=document.querySelector('[data-key="'+key+'"]').getBoundingClientRect();return {id,x:r.x+10,y:r.y+10}}));
 await cdp.send("Input.dispatchTouchEvent",{type:"touchStart",touchPoints:points});
 assert(await p.evaluate(()=>{tickRace(1/120);return keys.a&&keys.w&&session.elapsed>0}));
