@@ -71,12 +71,33 @@ function road(car,inside){
   for(let j=pts.length-2;j>=0;j--){
     const a=pts[j],b=pts[j+1],{x,y,k,i}=a;
     if(b.y>H)continue;
+    if(route===2&&bridgeGap(i)){
+      box("#174964",0,b.y,W,y-b.y+1);
+      box("#7ed1e1",x-6*k,b.y,5*k,1);
+      continue;
+    }
     const alt=i%8<4;
     function strip(color,l,h,up=0,top=up){
       poly(color,x+l*k,y-up*k+1.2,x+h*k,y-top*k+1.2,b.x+h*b.k,b.y-top*b.k,b.x+l*b.k,b.y-up*b.k);
     }
     strip(i%16<8?"#899e55":"#829751",-45,45);
-    strip(alt?"#45494d":"#474b4f",-r,r);
+    strip(route===2&&i>=bridge.ramp&&i<bridge.lip?(alt?"#bd4a14":"#ffa329"):alt?"#45494d":"#474b4f",-r,r);
+    if(hazard&&!inMenu&&!garage&&!driftRewards.demo&&i>=hazard.s&&i<=hazard.s+hazard.length){
+      const tree=hazard.kind==="tree",snow=hazard.kind==="snow";
+      const x0=x-hazard.side*4*k;
+      const u=clamp(Math.max((car.hazardAge||0)/1.55,(96-hazard.s+car.s)/66),0,1);
+      const rise=(1-u)*9*k;
+      box("#29ffc9",x+hazard.side*4*k-k,y-k*.15,2*k,.16*k);
+      if(tree){
+        g.save();g.translate(x-8.9*k,y);g.rotate(-1.49*u);
+        box("#754423",-.56*k,-9.4*k,1.12*k,9.4*k);
+        poly("#20542d",-1.7*k,-5*k,0,-9.4*k,1.7*k,-5*k);g.restore();
+      }else for(let m=0;m<4;m++){
+        const cx=x0+k*(m-1.5)*2.2;
+        g.fillStyle=snow?"#def4ff":"#a3613e";g.beginPath();
+        g.arc(cx,y-rise-k,1.48*k,0,Math.PI*2);g.fill();
+      }
+    }
     for(const d of [-1,1]){
       strip("#393e42",d*1.3,d*2);
       strip("#393e42",d*3.6,d*4.2);
@@ -237,9 +258,39 @@ function fallbackCockpit(){
   }
   g.restore();
 }
-function vehicle(braking){
+function vehicle(braking,car,effect,elapsed){
   g.save();g.translate(W/2,Y+F*2.65/7.6);
+  if(car.flight){g.translate(0,-car.flight.height*F/25);effect=null}
   g.scale(F/750,F/750);
+  if(effect&&car.v>=4&&Math.abs(car.slip)>.14){
+    g.save();
+    g.globalCompositeOperation="lighter";
+    for(const side of [-1,1]){
+      const ribbon=g.createLinearGradient(0,0,0,138);
+      ribbon.addColorStop(0,effect.colors[0]);ribbon.addColorStop(.55,effect.colors[1]);ribbon.addColorStop(1,"transparent");
+      g.strokeStyle=ribbon;g.shadowColor=effect.colors[0];g.shadowBlur=11;
+      for(const offset of [-9,0,9]){
+        g.lineWidth=offset?2:6;g.beginPath();
+        for(let j=0;j<=28;j++){
+          const t=j/28,wave=effect.wave?Math.sin(t*16-elapsed*7)*t*12:0;
+          g.lineTo(side*(88+t*40)+offset-car.slip*t*155+wave,t*138);
+        }
+        g.stroke();
+      }
+    }
+    g.shadowBlur=0;
+    for(const side of [-1,1])for(let i=0;i<24;i++){
+      const t=(elapsed*1.6+i/24)%1;
+      g.globalAlpha=(1-t)*.82;
+      g.fillStyle=effect.colors[i%effect.colors.length];
+      g.beginPath();
+      const x=side*(88+t*(50+36*Math.sin(i*13)))-car.slip*t*155;
+      if(i%5===0){g.drawImage(driftMask(effect),x-14,t*107-14,28,28);continue}
+      g.arc(x,t*107,3+8*t,0,Math.PI*2);
+      g.fill();
+    }
+    g.restore();
+  }
   g.fillStyle="#0008";g.beginPath();g.ellipse(0,0,131,14,0,0,7);g.fill();
   g.transform(1,0,(car.angle+car.slip)*.5,1,0,0);
   for(const d of [-1,1]){
@@ -348,6 +399,37 @@ function hud(){
   const p=track.at(car.s);
   g.beginPath();g.arc((p.x-center)*mapScale,p.z*mapScale,23,0,7);g.fillStyle=accent;g.fill();g.lineWidth=6;g.stroke();g.restore();
   if(viewMode!==cockpitView)speedDial(w,h);
+  if(hazard){
+    const distance=hazard.s-car.s,finished=car.hazardTimer>0;
+    if(finished||distance<=180&&distance>=-hazard.length-2){
+      const ready=car.x*hazard.side>=1.8;
+      const color=(finished?!car.hazardHit:ready)?"#6affde":"#ffae47";
+      const title=finished?(car.hazardHit?hazard.impact:"成功避让"):
+        hazard.name+"　"+Math.max(0,Math.ceil(distance))+" m";
+      const direction=hazard.side===1?"向右避让  ▶▶":"◀◀  向左避让";
+      const hint=finished?(car.hazardHit?(hazard.kind==="snow"?"抓地力暂时降低":"碰撞减速 · 重新加速"):"已通过危险路段"):direction;
+      const y=w<870?269:91;
+      box("#041323eb",w/2-123,y,246,65);box(color,w/2-123,y,246,3);
+      label(title,w/2,y+28,19,"white","center");label(hint,w/2,y+53,17,color,"center");
+    }
+  }
+  if(route===2&&(car.flight||car.bridgeTimer>0||car.s>=bridge.lip-180&&car.s<bridge.lip)){
+    const distance=Math.ceil(bridge.lip-car.s);
+    const failed=car.bridgeTimer>0&&car.bridgeResult<0;
+    const ready=car.v*Math.cos(car.angle)>=25&&Math.abs(car.x+car.v*Math.sin(car.angle))<7;
+    const color=failed?"#ff8652":car.flight||car.bridgeTimer>0||ready?"#60f6e6":"#ffb349";
+    const title=car.flight?"飞跃中　"+Math.max(0,Math.floor(car.s-bridge.lip))+" m":
+      car.bridgeTimer>0?(failed?"飞跃失败 · 重新助跑":"飞跃成功"):"前方断桥　"+distance+" m";
+    const msg=car.flight?"飞跃高度 "+car.flight.height.toFixed(1)+" m":
+      car.bridgeTimer>0&&!failed?"已安全落地":"对准桥面 · 建议 90 km/h 以上";
+    const y=w<870?269:91;
+    box("#041323ea",w/2-135,y,270,65);box(color,w/2-135,y,270,3);
+    label(title,w/2,y+29,21,color,"center");label(msg,w/2,y+53,15,"white","center");
+  }
+  if(session.rewardUntil>session.elapsed){
+    box(dark,0,258,210,36);
+    label(session.rewardText,14,282,16,"#ffb17a");
+  }
   if(!touch&&!session.elapsed){
     box(dark,0,h-65,422,40);
     label("W 油门   S 刹车   A D 转向   空格 漂移   R 重开   ESC 暂停",22,h-40,14);
@@ -374,9 +456,13 @@ function fallbackClimate(){
   }
   g.restore();
 }
-function draw(){
+function draw(demo=null){
   g.clearRect(0,0,W,H);
-  if(world)world();
+  if(world)world(demo);
+  else if(demo){
+    road(demo.car,false);
+    vehicle(false,demo.car,demo.effect,demo.elapsed);
+  }
   else{
     const inside=!inMenu&&!garage&&viewMode===cockpitView;
     road(car,inside);
@@ -387,9 +473,10 @@ function draw(){
     });
     fallbackClimate();
     if(inside)fallbackCockpit();
-    else vehicle(keys.s||keys[" "]);
+    else vehicle(keys.s||keys[" "],car,garage||inMenu?null:driftRewards.effect,session.elapsed);
     label("兼容模式 · WebGL 不可用",18,H-4,12);
   }
+  if(demo)return;
   if(windshield.wet&&!windshield.composited)g.drawImage(windshield.layer,0,0,W,H);
   if(!garage&&!inMenu&&!session.done)hud();
 }

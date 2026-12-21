@@ -46,8 +46,9 @@ function makeWorld(){
   }
   function place(m,b){
     const p=track.at(b.s);
-    m.position.set(p.x+p.cos*b.x,0,-p.z+p.sin*b.x);
-    m.rotation.y=-p.h-b.angle-b.slip;
+    const pose=route===2?bridgePose(b):null;
+    m.position.set(p.x+p.cos*b.x,pose?.height||0,-p.z+p.sin*b.x);
+    m.rotation.set(pose?.pitch||0,-p.h-b.angle-b.slip,0,"YXZ");
   }
   const art=alpine(T,scene,renderer,sun);
   const terrain=terrainArt(T,renderer,scene),fx=compositor(T,renderer,scene,camera);
@@ -70,9 +71,10 @@ function makeWorld(){
   for(let k=0;k<floorUV.count;k++)floorUV.setXY(k,156*floorUV.getX(k),156*floorUV.getY(k));
   const ground=mesh(group,floor,turf,route===2?0:200,-.094,0);ground.rotation.x=-Math.PI/2;ground.receiveShadow=true;
   const positions=[],colors=[],uv=[],lanes=[],laneColors=[],laneUV=[];  function point(i,d,h){
-    const p=track.get(i);return [p.x+p.cos*d,h,-p.z+p.sin*d];
+    const p=track.get(i);return [p.x+p.cos*d,h+(route===2?deckHeight(i):0),-p.z+p.sin*d];
   }
   for(let i=0;i<track.n;i++){
+    if(route===2&&bridgeGap(i))continue;
     function band(l,r,h,c,top=h,pave=false){
       const a=point(i,l,h),b=point(i,r,top),u=point(i+1,l,h),v=point(i+1,r,top);
       (pave?lanes:positions).push(...a,...b,...u,...b,...v,...u);
@@ -141,6 +143,7 @@ function makeWorld(){
       group.userData.shanghai=shanghai(T,group,point,mirror,art,terrain.nightPlate());
       const lines=new T.InstancedMesh(cube,new T.MeshBasicMaterial(),track.n);
       for(let i=0;i<track.n;i+=2)for(const d of [-1,1]){
+        if(bridgeGap(i))continue;
         const p=track.get(i+1);pole.position.set(...point(i+1,d*9.66,.89));
         pole.rotation.set(0,-p.h,0);pole.scale.set(.077,.049,2.04);pole.updateMatrix();
         lines.setMatrixAt(i+(d+1)/2,pole.matrix);lines.setColorAt(i+(d+1)/2,new T.Color(d>0?0xaf6549:0x597989));
@@ -151,6 +154,7 @@ function makeWorld(){
   const rail=new T.InstancedMesh(cube,mat(0x929598),track.n);
 
   for(let i=0;i<track.n;i+=2)for(const d of [-1,1]){
+    if(route===2&&bridgeGap(i))continue;
     pole.position.set(...point(i,9.91*d,1.2));pole.scale.set(.06,.86,.06);
     pole.updateMatrix();rail.setMatrixAt(i+(d+1)/2,pole.matrix);
   }
@@ -165,6 +169,7 @@ function makeWorld(){
   const tex=new T.CanvasTexture(sign);tex.anisotropy=8;tex.colorSpace=T.SRGBColorSpace;
   mesh(gate,new T.PlaneGeometry(16.5,2),new T.MeshBasicMaterial({map:tex}),0,6,0);
   trackside(T,group,point,gate,route,art);
+  if(hazards[route])group.userData.obstacle=buildObstacle(T,group,point,art,hazards[route]);
   gate.traverse(m=>{if(m.isMesh)m.castShadow=true});
     scene.add(group);
     // Route animation changes uniforms only. Bake the fixed transforms once.
@@ -308,6 +313,8 @@ function makeWorld(){
   }
 
   const mist=art.soft("#eff5ff");
+  const driftTrail=createDriftTrail(T);
+  scene.add(driftTrail.group);
   const smoke=Array.from({length:112},()=>{
     const puff=new T.Sprite(new T.SpriteMaterial({map:mist,transparent:true,opacity:0,depthWrite:false}));
     scene.add(puff);return puff;
@@ -335,8 +342,9 @@ function makeWorld(){
     }
     model.previousAxle=axle;
   }
-  function tireEffects(model,driver,elapsed){
-    const {root,rear}=model,ai=driver!==car;
+  function tireEffects(model,driver,elapsed,effect=null,ai=driver!==car){
+    const {root,rear}=model;
+    if(driver.flight){model.previousAxle=null;model.particles=0;return}
     const sliding=Math.abs(driver.slip)>.14,wet=weather.rain>.22,snow=weather.snow>.22;
     rubber(model,driver);
     if(ai&&!sliding)return;
@@ -354,6 +362,10 @@ function makeWorld(){
       const size=(.68+noise(tick)*.38)*(sliding?1.19:.77);
       p.scale.set(size,wet?size*.79:size,1);
       p.material.color.set(dust?(route===1?0xe4a668:0xc6ab7c):snow?0xe5f5ff:wet?0xb6d2f6:0xe1e5ed);
+      if(!ai&&sliding&&effect){
+        const colors=effect.colors;
+        p.material.color.set(colors[tick%colors.length]).multiplyScalar(1.65);
+      }
       p.material.opacity=(wet?.105:dust?.235:.312)*clamp(driver.v/17,0,1)*(sliding?1:.69)*(ai?.29+.39*intensity:1);
       p.material.rotation=tick*1.89;
     }
@@ -432,11 +444,14 @@ function makeWorld(){
       }`
   }));
   rain.frustumCulled=false;scene.add(rain);
-  const hiddenInProbe=[marks,snowfall,rain,...smoke];
+  const hiddenInProbe=[marks,snowfall,rain,driftTrail.group,...smoke];
   let shadowKey="",warmFor=null,lastModel=null;
   let tick=0,follow=0,lastCar=null,lastView=-1,lastFrame=performance.now(),weatherTime=0;
   renderer.domElement.addEventListener("webglcontextrestored",()=>{shadowKey=""});
-  return function render(){
+  return function render(demo){
+    renderScene(demo||{car,bots,viewMode,inMenu,paused,effect:driftRewards.effect},!!demo);
+  };
+  function renderScene({car,bots,viewMode,inMenu,paused,effect},watching){
     const now=performance.now(),elapsed=clamp((now-lastFrame)*.001,0,.08);lastFrame=now;
     if(!paused||inMenu)weatherTime+=elapsed;
     // Bound the multisampled HDR buffers on high-DPI screens.
@@ -458,7 +473,8 @@ function makeWorld(){
       scene.fog.density=.001;sun.color.set(0xfff5e8);sun.intensity=1.38;
     }else{
       const {rain:r,snow:s,fog:f}=weather;
-      if(route===2)landscapes[route].userData.shanghai(weatherTime);
+      if(route===2)landscapes[route].userData.shanghai(weatherTime,car,bots);
+      else landscapes[route].userData.obstacle(car,inMenu||watching);
       const cloud=.94*r+.87*s+f;
       scene.fog.density=[.005,.006,.00195,.007][route]+(route===2?.00079:.012)*r+.018*s+.034*f;
       hazeColor.set(route===2?0x212735:0xb9c5ce);
@@ -501,19 +517,21 @@ function makeWorld(){
       m.tailGlow=braking?.49:night?.155:0;
     });
     marks.visible=!show;
+    // A return to the results screen stays paused, but the demonstration
+    // driver's smoke and tyre marks must still be cleared.
+    if(previousCar!==car){
+      marks.count=mark=0;previousCar=car;
+      for(const m of cars){m.previousAxle=null;m.particles=0}
+      smoke.forEach(p=>p.material.opacity=0);
+    }
     if(!paused){
-      if(previousCar!==car){
-        marks.count=mark=0;previousCar=car;
-        for(const m of cars){m.previousAxle=null;m.particles=0}
-        smoke.forEach(p=>p.material.opacity=0);
-      }
       for(const puff of smoke){
         if(puff.material.opacity<.01)continue;
         puff.material.opacity*=Math.exp(-elapsed*puff.userData.fade);
         puff.position.y+=elapsed*puff.userData.rise;
         puff.scale.multiplyScalar(Math.exp(elapsed*1.54));
       }
-      tireEffects(current,car,elapsed);
+      tireEffects(current,car,elapsed,effect,false);
       for(const bot of bots){
         const model=byId[bot.id];
         if(Math.abs(gap(car,bot))<85)tireEffects(model,bot,elapsed);
@@ -521,6 +539,7 @@ function makeWorld(){
       }
     }
     smoke.forEach(m=>m.visible=!show&&m.material.opacity>.01);
+    driftTrail.update(current,car,car.flight?null:effect,show,paused?0:elapsed,renderer.domElement.height);
     const portrait=W<=(garage?750:600)&&W<H;
     const desired=track.at(car.s).h+car.angle*.64;
     if(show||lastCar!==car||viewMode!==lastView)follow=desired;
@@ -539,9 +558,15 @@ function makeWorld(){
       const aim=garage?.76:show?.54:[.46,.31,.884,.61][viewMode];
       const ahead=show?0:viewMode>=2?10:6;
       camera.position.copy(root.position).add(new T.Vector3(-Math.sin(h)*distance,height,Math.cos(h)*distance));
-      camera.lookAt(root.position.x+Math.sin(h)*ahead,aim,root.position.z-Math.cos(h)*ahead);
+      const lift=root.position.y;
+      const pitch=route===2?bridgePose(car)?.pitch||0:0;
+      camera.lookAt(root.position.x+Math.sin(h)*ahead,aim+lift+pitch*ahead*.44,root.position.z-Math.cos(h)*ahead);
     }
     camera.zoom=garage?orbit.zoom:1;
+    if(watching){
+      camera.rotateX(-.115);
+      camera.zoom=.88;
+    }
 
     if(garage&&orbit.full)camera.setViewOffset(W,H,W*orbit.dx,H*orbit.dy,W,H);
     if(show&&!(garage&&orbit.full))camera.setViewOffset(W,H,portrait?0:-(garage?Math.min(201,W*.19):W*.205),portrait?H*.23:0,W,H);

@@ -106,8 +106,42 @@ function roadGrip(speed){
   // Additional loss of lateral grip as a wet tire builds speed.
   return weather.grip-.105*weather.rain*clamp((speed-22)/38,0,1);
 }
+// side is the open half of the road, in track-local coordinates.
+const hazards=[
+  {s:390,length:2,side:1,name:"倒树拦路",impact:"撞上树干",kind:"tree"},
+  {s:440,length:12,side:-1,name:"峡谷落石",impact:"撞上落石",kind:"rock"},
+  null,
+  {s:1020,length:20,side:1,name:"雪崩来袭",impact:"陷入积雪",kind:"snow"}
+];
+let hazard=hazards[0];
 function selectTrack(i){
+  hazard=hazards[i];
   track=routes[i].path;config.surface=routes[i].surface;
+}
+function encounter(b,dt){
+  if(!hazard)return;
+  if(b.hazardTimer>0)b.hazardTimer-=dt;
+  const d=hazard.s-b.s;
+  if(d>190||d< -hazard.length-45){b.hazardAge=0;return}
+  if(d<96)b.hazardAge=Math.min(4,(b.hazardAge||0)+dt);
+  if(b.hazardLap===b.lap||d>2)return;
+  if(d< -hazard.length-2){
+    b.hazardLap=b.lap;b.hazardTimer=1.35;b.hazardHit=false;
+    return;
+  }
+  if(b.x*hazard.side>=1.8)return;
+  b.hazardLap=b.lap;b.hazardTimer=1.8;b.hazardHit=true;
+  b.slip=0;b.boosting=false;b.boostFx=0;
+  if(hazard.kind==="snow"){
+    b.v*=.52;b.hit=.3;
+  }else{
+    b.v*=.29;b.hit=.57;
+    // Recover on the clear side without awarding any forward distance.
+    if(!b.spec){
+      b.s=hazard.s-9;b.x=hazard.side*3.8;
+      b.angle=b.steer=0;b.off=false;
+    }
+  }
 }
 Object.assign(config,fleet[0],{surface:1});
 // Secondary motion uses the same 120 Hz clock as the driving model.
@@ -162,8 +196,56 @@ function nitrous(car,key,dt){
   car.boostFx+=(Number(car.boosting)-car.boostFx)*(1-Math.exp(-dt*(car.boosting?10:6)));
   return thrust;
 }
+// Shanghai's second crossing. Distances and elevations are in metres.
+const bridge={ramp:2424,lip:2456,end:2476,flat:2536,retry:2366};
+function bridgeGap(s){return s>=bridge.lip&&s<bridge.end}
+function deckHeight(s){
+  if(s<bridge.ramp||s>bridge.flat)return 0;
+  if(s<=bridge.lip)return 3.2*((s-bridge.ramp)/32)**2;
+  if(s<bridge.end)return 0;
+  return 2*((bridge.flat-s)/60)**2;
+}
+function bridgePose(b){
+  if(b.flight)return b.flight;
+  const s=b.s;
+  if(s<bridge.ramp||s>bridge.flat)return null;
+  const slope=s<=bridge.lip?(s-bridge.ramp)/160:(s-bridge.flat)/900;
+  return {height:deckHeight(s),pitch:Math.atan(slope)};
+}
+function launchBridge(b,auto=false){
+  // Rivals use a launch assist to avoid a deadlock behind slow traffic.
+  if(auto)b.v=Math.max(b.v,25);
+  const speed=Math.max(.01,b.v*Math.cos(b.angle));
+  b.flight={height:3.2,pitch:Math.atan(.2),speed,vy:Math.min(7,speed*.2),
+    lateral:auto?0:b.v*Math.sin(b.angle),time:0};
+  b.steer=0;
+}
+function flyBridge(b,dt,spec){
+  const f=b.flight;
+  f.time+=dt;
+  b.s+=f.speed*dt;
+  b.x+=f.lateral*dt;
+  f.height=3.2+f.vy*f.time-6*f.time*f.time;
+  f.pitch=clamp(Math.atan2(f.vy-12*f.time,f.speed),-.27,.2);
+  b.boosting=false;b.boostFx*=Math.exp(-6*dt);
+  b.slip*=Math.exp(-3*dt);
+  chassis(b,dt,b.v,0,spec,false,false);
+  if(b.s>=bridge.end&&f.height>=deckHeight(b.s))f.cleared=true;
+  if(f.cleared&&f.height<=deckHeight(b.s)&&Math.abs(b.x)<=8.25){
+    b.flight=null;b.motion.liftRate=-1.55;b.motion.pitchRate=-.34;
+    b.angle*=.38;b.bridgeResult=1;b.bridgeTimer=1.45;
+  }else if(f.height<=0||b.s>=bridge.end&&!f.cleared){
+    // Never reset the lap clock or count a crossing on a failed attempt.
+    b.flight=null;b.s=bridge.retry;b.v=16;b.x=0;b.angle=b.steer=b.slip=0;
+    b.off=false;b.hit=0;b.bridgeResult=-1;b.bridgeTimer=2;
+  }
+}
 // Frenet coordinates. Distances in metres, angles in radians, time in seconds.
 function step(car,key,dt){
+  if(car.bridgeTimer>0)car.bridgeTimer-=dt;
+  if(car.flight){
+    car.time+=dt;flyBridge(car,dt,config);return false;
+  }
   const oldSpeed=car.v;
   const c=config,p=track.get(Math.floor(car.s));
   car.off=Math.abs(car.x)>c.width/2;
@@ -183,7 +265,8 @@ function step(car,key,dt){
   const boost=nitrous(car,key,dt);
   const accel=brake?-c.brake*weather.braking:(key.w||key.shift)?c.engine*weather.drive+boost:0;
   car.v=Math.max(0,car.v+dt*(accel-(hand?6*weather.braking:0)-Math.abs(car.slip)*3-.55-c.drag*car.v**2-(car.off?3+car.v*.25:0)));
-  const grip=c.grip*c.surface*lateral*(car.off?.58:1)*(brake?.8:1);
+  const buried=hazard?.kind==="snow"&&car.hazardHit&&car.hazardTimer>0;
+  const grip=c.grip*c.surface*lateral*(car.off?.58:1)*(brake?.8:1)*(buried?.64:1);
   // Increase path rotation independently of visual body slip.
   const turn=car.steer*(1+(c.driftTurn-1)*drift)+car.slip*(hand?.28:.58);
   const yaw=turn*Math.min(car.v*.45/c.wheelbase,grip/Math.max(1,car.v));
@@ -201,6 +284,8 @@ function step(car,key,dt){
   chassis(car,dt,oldSpeed,yaw,c,brake,hand);
   if(car.v||car.time)car.time+=dt;
   car.s+=ds;
+  encounter(car,dt);
+  if(track===routes[2].path&&bridgeGap(car.s))launchBridge(car);
   if(car.s>=track.n){
     car.s-=track.n;car.last=car.time;car.time=0;car.lap++;
     return true;
@@ -347,6 +432,7 @@ function race(player,bots,dt){
   const all=[player,...bots];
   for(const b of bots){
     b.hit=Math.max(0,b.hit-dt);
+    if(b.flight){flyBridge(b,dt,b.spec);continue}
     b.planIn-=dt;
     if(b.planIn<=0){
       planLine(b);
@@ -390,6 +476,13 @@ function race(player,bots,dt){
       lane=Math.sign(b.x)*5.2;
     }
     let speed=b.targetSpeed,clear=true,blocked=false;
+    if(hazard&&b.s>=hazard.s-135&&b.s<=hazard.s+hazard.length+9){
+      // Leave room to merge instead of trying to pass through the obstacle.
+      const side=hazard.side;
+      const merge=clamp((b.s-hazard.s+135)/70,0,1);
+      lane+=(side*clamp(side*lane,3.3,4.8)-lane)*merge;
+      if(b.s>hazard.s-65)speed=Math.min(speed,40);
+    }
     const shiftLimit=Math.min(Math.max((b.passing||(ahead>0&&ahead<12))?1.5:0,b.v*.23),b.skill.shift*weather.grip);
     // Steer into the slide to hold the planned line instead of drifting wide.
     const correction=b.slip*b.v*.12;
@@ -407,7 +500,9 @@ function race(player,bots,dt){
       if(distance>0&&distance<12+closing*.7&&overlap<2.65)blocked=true;
       const brakeRange=closing*(b.v+other.v)/(1.8*b.spec.brake*weather.braking)+15;
       const clearance=other.v<2&&b.v<12?2.35:2.95;
-      if(distance>0&&distance<Math.max(65,brakeRange)&&(other===player?overlap<clearance:Math.abs(dx)<2.22)){
+      const merging=hazard&&b.s>hazard.s-135&&b.s<hazard.s+hazard.length+5&&
+        Math.abs(other.x-lane)<2.85&&Math.abs(other.x-b.x)<5;
+      if(distance>0&&distance<Math.max(65,brakeRange)&&(merging||(other===player?overlap<clearance:Math.abs(dx)<2.22))){
         const room=Math.max(0,distance-b.skill.margin-(other===player?2.5:0));
         speed=Math.min(speed,Math.sqrt(other.v**2+1.8*b.spec.brake*weather.braking*room));
       }
@@ -430,10 +525,13 @@ function race(player,bots,dt){
     const yaw=curve*forward+clamp((b.angle-oldAngle)/dt,-.38,.38);
     chassis(b,dt,oldV,yaw,b.spec,oldV-b.v>dt*2,hand);
     b.s+=forward*dt;
+    encounter(b,dt);
+    if(track===routes[2].path&&bridgeGap(b.s))launchBridge(b,true);
     if(b.s>=track.n){b.s-=track.n;b.lap++}
   }
   for(let i=0;i<all.length;i++)for(let j=i+1;j<all.length;j++){
     const a=all[i],b=all[j],d=gap(a,b),dx=b.x-a.x;
+    if(a.flight||b.flight)continue;
     if(Math.abs(d)>=4.55||Math.abs(dx)>=2.06)continue;
     if(Math.abs(d)>3.6){
       const [back,front]=d>0?[a,b]:[b,a];
@@ -448,7 +546,7 @@ function race(player,bots,dt){
     }
   }
 }
-if(typeof module!=="undefined")Object.assign(module.exports,{grid,race,config,routes,fleet,selectTrack,weather,climates,setClimate,advanceClimate,roadGrip});
+if(typeof module!=="undefined")Object.assign(module.exports,{grid,race,config,routes,fleet,selectTrack,weather,climates,setClimate,advanceClimate,roadGrip,bridge,deckHeight,bridgePose});
 
 
 
@@ -487,4 +585,4 @@ function progressEvent(event,player,bots,dt){
   }else if(event.mode==="trial")event.done=player.lap>1;
   else if(event.mode==="drift")event.done=event.elapsed+1e-7>=90;
 }
-if(typeof module!=="undefined")Object.assign(module.exports,{difficulties,modes,newEvent,positionInRace,progressEvent});
+if(typeof module!=="undefined")Object.assign(module.exports,{difficulties,modes,newEvent,positionInRace,progressEvent,hazards});

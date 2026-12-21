@@ -7,6 +7,7 @@ function read(key,fallback){
   try{return JSON.parse(localStorage.getItem(key))??memory[key]??fallback}catch{return memory[key]??fallback}
 }
 function storeValue(key,value){memory[key]=value;try{localStorage.setItem(key,JSON.stringify(value))}catch{}}
+const driftRewards=createDriftRewards();
 let quality=read("apex-graphics",matchMedia("(pointer:coarse)").matches?1:2);
 const qualityNames=["流畅","均衡","极致","超清"];
 if(!Number.isInteger(quality)||!qualityNames[quality])quality=1;
@@ -78,7 +79,8 @@ function refresh(){
   $("#difficulty").value=solo?"solo":difficulty;
   $("#rules").textContent=modes[mode].hint;
   $("#mapCredit").hidden=route!==2;
-  $("#hint").textContent=routes[route].tag+"　 /　 "+(solo?"单人挑战":difficulty===3?"4 车竞速 · 对手满改":"4 车竞速");
+  const eventHint=hazard?hazard.name+" · 靠"+(hazard.side>0?"右":"左")+"避让":"第二座桥断开 20 米，建议 90 km/h 以上直线起跳";
+  $("#hint").textContent=routes[route].tag+"　 /　 "+(solo?"单人挑战":difficulty===3?"4 车竞速 · 对手满改":"4 车竞速")+"　 /　 "+eventHint;
   [...$("#climate").children].forEach((b,i)=>b.setAttribute("aria-pressed",String(i===weather.mode)));
   $("#forecast").textContent=climates[weather.mode].hint;
   $("#angle").textContent=views[viewMode].name+(touch?"":" · C");
@@ -125,6 +127,10 @@ function tickRace(dt){
   if(paused||(!session.elapsed&&!keys.w&&!keys.shift&&!car.v))return;
   advanceClimate(dt);
   const lap=step(car,keys,dt);
+  if(lap){
+    session.rewardText=driftRewards.completeLap();
+    session.rewardUntil=session.elapsed+3;
+  }
   updateInstruments(car,selected,keys);
   if(lap&&mode==="open"&&(!best||car.last<best)){best=car.last;storeValue(record,best)}
   if(bots.length)race(car,bots,dt);
@@ -221,7 +227,7 @@ function input(k,v){
 }
 const arrows={arrowup:"w",arrowdown:"s",arrowleft:"a",arrowright:"d"};
 for(const event of ["keydown","keyup"])addEventListener(event,e=>{
-  if($("#musicPanel").open)return;
+  if($("#musicPanel").open||$("#driftShop").open)return;
   if(inMenu&&e.target.tagName==="SELECT"&&["ArrowUp","ArrowDown","ArrowLeft","ArrowRight"," "].includes(e.key))return;
   if(event==="keydown"&&(e.ctrlKey||e.metaKey||e.altKey))return;
   const k=e.key.toLowerCase();
@@ -275,7 +281,8 @@ function frame(now){
   }
   left+=clamp((now-previous)/1000,0,.1);previous=now;
   while(left>=dt){
-    tickRace(dt);
+    if(driftRewards.demo)advanceDriftDemo(driftRewards.demo,dt);
+    else tickRace(dt);
     left-=dt;
   }
   if(sound){
@@ -291,12 +298,13 @@ function frame(now){
   }
   windshield.update(now);
   // Keep audio and controls alive while a still frame remains on screen.
-  const still=paused&&(garage?!orbit.auto:!inMenu);
+  const demo=driftRewards.demo;
+  const still=demo?demo.paused:paused&&(garage?!orbit.auto:!inMenu);
   const key=still?[garage,quality,devicePixelRatio,viewMode,selected,tune.paint,garageLights,
     orbit.angle,orbit.height,orbit.zoom,orbit.dx,orbit.dy,orbit.full].join("/"):"";
   if(!still||frameDirty||windshield.dirty||key!==lastStill){
     lastStill=key;frameDirty=false;
-    draw();frames++;
+    draw(demo);frames++;
   }
   requestAnimationFrame(frame);
 }

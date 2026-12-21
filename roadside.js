@@ -7,9 +7,10 @@ function roadFurniture(T,group,point,terrain,route){
   for(const d of [-1,1]){
     for(let i=0;i<=track.n;i++){
       const n=vertex.length/3;
+      const connected=i>0&&!(route===2&&bridgeGap(i-1));
       profile.forEach(([x,y],j)=>{
         vertex.push(...point(i,d*x,y));uv.push(i/4,y/4);
-        if(i&&j){
+        if(connected&&j){
           const b=n+j,a=b-profile.length;
           index.push(a-1,b-1,b,a-1,b,a);
         }
@@ -17,7 +18,7 @@ function roadFurniture(T,group,point,terrain,route){
       const a=fence.length/3;
       fence.push(...point(i,9.9*d,.88),...point(i,9.9*d,1.63));
       gridUV.push(i,0,i,.75);
-      if(i)gridIndex.push(a-2,a,a+1,a-2,a+1,a-1);
+      if(connected)gridIndex.push(a-2,a,a+1,a-2,a+1,a-1);
     }
   }
   function geometry(p,t,ids){
@@ -65,6 +66,7 @@ function roadFurniture(T,group,point,terrain,route){
   const cap=new T.InstancedMesh(new T.BoxGeometry(),new T.MeshStandardMaterial({color:0x69717a,metalness:.4,roughness:.43}),track.n);
   const post=new T.Object3D();
   for(let i=0;i<track.n;i+=2)for(const d of [-1,1]){
+    if(route===2&&bridgeGap(i))continue;
     post.position.set(...point(i+1,9.9*d,1.625));post.rotation.y=-track.get(i+1).h;
     post.scale.set(.065,.053,2.05);post.updateMatrix();cap.setMatrixAt(i+(d+1)/2,post.matrix);
   }

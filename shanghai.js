@@ -152,6 +152,50 @@ function shanghai(T,group,point,mirror,art,plate){
       }
     }
   }
+  // Broken deck faces, exposed girders and luminous take-off chevrons.
+  const amber=lit(0xff650b,3),cyan=lit(0x23edff,2.8),warning=lit(0xff2305,3);
+  const rampPoint=(s,x,h)=>new V(...point(s,x,h));
+  // Two hinged spans fold into the river before the first vehicle arrives.
+  // Their transforms are updated explicitly inside the static route group.
+  const spans=[],deck=new T.BoxGeometry(19.8,.52,10.05),stripe=new T.BoxGeometry(.13,.03,10);
+  for(const s of [bridge.lip,bridge.end]){
+    const light=s===bridge.lip?amber:cyan;
+    const direction=s===bridge.lip?1:-1;
+    const hinge=new T.Group();
+    hinge.position.copy(rampPoint(s,0,0));
+    hinge.rotation.order="YXZ";hinge.rotation.y=-track.get(s).h;
+    const panel=new T.Mesh(deck,graphite);
+    panel.position.set(0,-.28,-5*direction);hinge.add(panel);
+    for(const d of [-1,1]){
+      const edge=new T.Mesh(stripe,light);
+      edge.position.set(d*6.1,.02,-5*direction);hinge.add(edge);
+    }
+    group.add(hinge);spans.push({hinge,direction});
+    bar(graphite,rampPoint(s,-10,-.48),rampPoint(s,10,-.48),.94);
+    bar(light,rampPoint(s,-9,.04),rampPoint(s,9,.04),.09);
+    for(let j=-9;j<=9;j++){
+      const foot=rampPoint(s,j,-.42);
+      const tip=foot.clone().addScaledVector(rampPoint(s+(s===bridge.lip?1:-1),j,0).sub(rampPoint(s,j,0)).setY(0),.35+noise(j+31)*1.7);
+      tip.y-=noise(j+13)*.83;
+      bar(steel,foot,tip,.17);
+    }
+    for(const d of [-1,1]){
+      bar(steel,rampPoint(s,d*8.6,0),rampPoint(s,d*8.6,2.6),.28);
+      bar(warning,rampPoint(s,d*8.6,2.6),rampPoint(s,d*8.6,3.15),.32);
+    }
+  }
+  for(const d of [-1,1]){
+    for(let s=bridge.ramp;s<bridge.flat;s+=2){
+      if(bridgeGap(s))continue;
+      bar(graphite,rampPoint(s,d*9.7,-.45),rampPoint(s+2,d*9.7,-.45),.85);
+      bar(s<bridge.lip?amber:cyan,rampPoint(s,d*6.1,.054),rampPoint(s+2,d*6.1,.054),.095);
+    }
+    for(let s=bridge.ramp;s<bridge.lip;s+=5){
+      for(const x of [-3,3]){
+        bar(amber,rampPoint(s,x+d*1.95,.031),rampPoint(s+2,x,.031),.18);
+      }
+    }
+  }
   // Quay lights follow the mapped banks, with gaps at track crossings.
   const clear=(x,z)=>!track.nearRoad(x,z,6,225);
   for(const bank of shanghaiMap.water)for(let i=1;i<bank.length;i++){
@@ -250,37 +294,76 @@ function shanghai(T,group,point,mirror,art,plate){
     const inst=new T.InstancedMesh(unit,m,list.length);
     list.forEach((matrix,i)=>inst.setMatrixAt(i,matrix));group.add(inst);
   }
-  // River uses the road's existing planar reflection pass. Small ripples
-  // distort the image. Low quality only samples the procedural city lights.
+  // Long wind waves displace the mesh at the crossing. Short capillary
+  // ripples use the same phase gradients for reflected light at every scale.
   const water=new T.ShaderMaterial({
-    uniforms:{clock,plate:{value:plate},reflection:{value:mirror.texture},vp:{value:mirror.mirrorVP},live:{value:false}},
-    vertexShader:`uniform mat4 vp;varying vec4 projected;varying vec3 pos;
-    void main(){vec4 world=modelMatrix*vec4(position,1.);pos=world.xyz;
-      projected=vp*world;gl_Position=projectionMatrix*viewMatrix*world;}`,
-    fragmentShader:`uniform sampler2D reflection,plate;uniform float clock;uniform bool live;
+    uniforms:{clock,plate:{value:plate},reflection:{value:mirror.texture},vp:{value:mirror.mirrorVP},live:{value:false},wind:{value:1}},
+    vertexShader:`uniform mat4 vp;uniform float clock,wind;
     varying vec4 projected;varying vec3 pos;
     void main(){
-      float swell=sin(dot(pos.xz,vec2(.52,.38))+clock*.92);
-      float r=sin(pos.x*4.+sin(pos.z*.37+clock))*sin(pos.z*3.+clock);
-      r=.55*r+.3*sin(pos.z*9.6+pos.x*1.12-clock*2.+swell)+.24*swell;
-      vec3 ray=normalize(pos-cameraPosition);
-      vec2 coord=vec2(atan(ray.x,ray.z)*.78+.007*r,.096-.22*ray.y+.052*r);
-      vec3 river=texture2D(plate,coord).rgb;
-      vec3 c=vec3(.004,.011,.019)+river*vec3(.24,.26,.32)*(.8+.25*swell);
+      vec4 world=modelMatrix*vec4(position,1.);
+      vec2 p=world.xz;
+      float zone=1.-smoothstep(13.,32.,length(p-vec2(-98.,360.)));
+      float swell=.17*sin(dot(p,vec2(.45,.28))-2.28*clock)
+                 +.09*sin(dot(p,vec2(-.39,.81))-2.97*clock)
+                 +.046*sin(dot(p,vec2(1.35,.72))-3.87*clock);
+      world.y+=zone*(.34+swell*wind);
+      pos=world.xyz;
+      projected=vp*world;gl_Position=projectionMatrix*viewMatrix*world;}`,
+    fragmentShader:`uniform sampler2D reflection,plate;uniform float clock,wind;uniform bool live;
+    varying vec4 projected;varying vec3 pos;
+    void main(){
+      vec2 p=pos.xz;
+      vec3 k=vec3(dot(p,vec2(.45,.28)),dot(p,vec2(-.39,.81)),dot(p,vec2(1.35,.72)))-clock*vec3(2.28,2.97,3.87);
+      vec3 slopes=cos(k)*vec3(.17,.09,.046);
+      vec2 grad=vec2(dot(slopes,vec3(.45,-.39,1.35)),dot(slopes,vec3(.28,.81,.72)));
+      vec3 eye=normalize(cameraPosition-pos);
+      float detail=1.-smoothstep(.07,.55,length(fwidth(p)));
+      vec2 chop=vec2(sin(dot(p,vec2(5.3,2.7))-clock*7.3+sin(k.y)),
+                     cos(dot(p,vec2(-3.7,6.8))-clock*8.2+cos(k.z)));
+      grad+=detail*(.052*chop+.025*sin(p.yx*17.+chop*2.-clock*11.));
+      vec3 n=normalize(vec3(-grad.x*wind,1.,-grad.y*wind));
+      vec3 ray=reflect(-eye,n);
+      float fresnel=.045+.955*pow(1.-clamp(dot(eye,n),0.,1.),5.);
+      vec2 coord=vec2(atan(ray.x,ray.z)*.78,.105+.21*abs(ray.y));
+      vec3 sky=texture2D(plate,coord).rgb;
+      vec3 c=mix(vec3(.004,.033,.047),sky*.62+vec3(.011,.028,.054),fresnel);
       if(live&&projected.w>0.){
         vec2 uv=projected.xy/projected.w*.5+.5;
-        uv+=vec2(.004,.027)*r;
-        vec2 spread=vec2(.0005,.009)*(1.+abs(r));
+        uv+=n.xz*vec2(.052,.24);
+        vec2 spread=vec2(.001,.008+.05*abs(grad.y));
         vec3 lights=texture2D(reflection,uv).rgb*.5;
         lights+=.25*(texture2D(reflection,uv+spread).rgb+texture2D(reflection,uv-spread).rgb);
-        c+=lights*(.48+.13*swell);
+        vec2 border=min(uv,1.-uv);
+        c+=lights*(.28+.65*fresnel)*smoothstep(0.,.08,min(border.x,border.y));
       }
+      float crest=dot(sin(k),vec3(.52,.31,.17));
+      float foam=smoothstep(.74,.98,crest*wind+.09*chop.x)*detail;
+      float glint=pow(max(0.,dot(ray,normalize(vec3(-.56,.35,-.75)))),140.);
+      c+=vec3(.46,.72,1.)*(glint*1.7+foam*.34);
       gl_FragColor=vec4(c,1.);
       #include <colorspace_fragment>
     }`
   });
   cityBlocks(T,group,water,surfaces,plate);
-  return time=>{clock.value=time;water.uniforms.live.value=quality>0};
+  let lastOpening=-1;
+  return (time,driver,rivals)=>{
+    // Use distance so the gap stays open while any car is on either side.
+    const approach=b=>Math.max(bridge.lip-b.s,b.s-bridge.end);
+    let distance=approach(driver);
+    for(const b of rivals)distance=Math.min(distance,approach(b));
+    const t=clamp((145-distance)/82,0,1),opening=t*t*(3-2*t);
+    if(lastOpening!==opening){
+      lastOpening=opening;
+      for(const {hinge,direction} of spans){
+        hinge.rotation.x=-.06-direction*opening*1.54;
+        hinge.updateMatrixWorld(true);
+      }
+    }
+    clock.value=time;water.uniforms.live.value=quality>0;
+    water.uniforms.wind.value=1+.28*weather.rain+.14*weather.snow;
+    warning.color.setHex(0xff2305).multiplyScalar(2.4+1.6*Math.sin(time*6));
+  };
 }
 
 
@@ -386,7 +469,27 @@ function cityBlocks(T,group,water,facades,plate){
   }
   for(const p of shanghaiMap.parks)cap(park,p,-.082);
   water.side=T.DoubleSide;
-  for(const p of shanghaiMap.water)cap(water,p,-.055);
+  // Split only edges near the gap. Neighbouring triangles use the same
+  // midpoints, preserving the original shoreline without a city-wide grid.
+  const surface=batch(water).xyz;
+  function waterFace(a,b,c){
+    const vertices=[a,b,c];
+    let longest=0,edge=-1;
+    for(let i=0;i<3;i++){
+      const [x,z]=vertices[i],[u,v]=vertices[(i+1)%3];
+      if(Math.max(x,u)<-132||Math.min(x,u)>-64||Math.max(z,v)<326||Math.min(z,v)>394)continue;
+      const d=(x-u)**2+(z-v)**2;
+      if(d>1.44&&d>longest){edge=i;longest=d}
+    }
+    if(edge<0){surface.push(a[0],-.055,a[1],b[0],-.055,b[1],c[0],-.055,c[1]);return}
+    const x=vertices[edge],y=vertices[(edge+1)%3],z=vertices[(edge+2)%3];
+    const mid=[(x[0]+y[0])/2,(x[1]+y[1])/2];
+    waterFace(x,mid,z);waterFace(mid,y,z);
+  }
+  for(const p of shanghaiMap.water){
+    const faces=T.ShapeUtils.triangulateShape(p.map(([x,z])=>new T.Vector2(x,z)),[]);
+    for(const [a,b,c] of faces)waterFace(p[a],p[b],p[c]);
+  }
   for(const [mat,{xyz,uv,colors}] of batches){
     const geo=new T.BufferGeometry();
     geo.setAttribute("position",new T.Float32BufferAttribute(xyz,3));

@@ -61,7 +61,7 @@ for(const speed of [60,90,144]){
 }
 assert.equal(steeringTrial(15,"d",true).b.slip,0);
 
-const {routes,fleet,config,selectTrack}=require("./sim");
+const {routes,fleet,config,selectTrack,hazards}=require("./sim");
 const speeds=new Set(),slips=new Set();
 for(const [id,spec] of fleet.entries()){
   Object.assign(config,spec);
@@ -76,8 +76,14 @@ for(const [id,spec] of fleet.entries()){
     selectTrack(r);
     const vehicle=fresh(),rivals=grid(id);
     for(let j=0;j<Math.max(30000,path.n*14)&&vehicle.lap===1;j++){
-      const target=path.at(vehicle.s+6).curve*3-vehicle.x*.16-vehicle.angle;
-      step(vehicle,{w:vehicle.v<10,a:target<-.004,d:target>.004},dt);
+      // At jump speed, look farther ahead and unwind steering before take-off.
+      const fast=r===2&&vehicle.s>=2375&&vehicle.s<2550;
+      const event=hazards[r],lane=event?event.side*3.8*Math.max(0,Math.min(1,
+        (vehicle.s-event.s+120)/60,(event.s+event.length+70-vehicle.s)/60)):0;
+      const target=path.at(vehicle.s+6).curve*3-(vehicle.x-lane)*(fast?.045:.16)-vehicle.angle-(fast?vehicle.steer*.09:0);
+      const approach=r===2&&vehicle.s>=2380&&vehicle.s<2456;
+      const landing=r===2&&vehicle.s>=2476&&vehicle.s<2550;
+      step(vehicle,{w:vehicle.v<(approach?26:10),s:landing&&vehicle.v>11,a:target<-.004,d:target>.004},dt);
       race(vehicle,rivals,dt);
       assert(!vehicle.hit&&!vehicle.off,JSON.stringify({r,id,vehicle,rivals:rivals.map(b=>[b.s,b.x,b.v])}));
     }

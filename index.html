@@ -124,8 +124,31 @@ nav [data-key="shift"]{color:#89f3ff;background:#06364bee;border-color:#56defa}
 nav [data-key="shift"]:active{color:#042235;background:#66efff}
 </style>
 <link rel="stylesheet" href="mobile.css">
+<link rel="stylesheet" href="drift.css">
 <canvas id="world"></canvas><canvas id="view"></canvas>
 <div id="fps" hidden></div>
+<dialog id="driftShop" aria-labelledby="driftTitle">
+<button id="closeDrift" aria-label="关闭">×</button>
+<div class="driftKicker">APEX　//　DRIFT</div>
+<h2 id="driftTitle">漂移特效</h2>
+<div id="driftMeter"><span></span><span></span><span></span></div>
+<p id="driftProgress"></p>
+<div id="driftGrid"></div>
+<p id="driftStatus" role="status"></p>
+<button id="drawDrift"></button>
+<div class="drawHint">每完成 3 圈可抽 1 次 · 未解锁特效等概率抽取</div>
+<div id="driftDemo" hidden>
+  <div class="demoHeading">
+    <div><div id="demoIndex"></div><h2 id="demoName" aria-live="polite"></h2></div>
+    <button id="demoExit">返回列表</button>
+  </div>
+  <div class="demoBar">
+    <button id="demoPrev" aria-label="上一款">‹</button>
+    <button id="demoPause">暂停演示</button>
+    <button id="demoNext" aria-label="下一款">›</button>
+  </div>
+</div>
+</dialog>
 <dialog id="pauseMenu" aria-labelledby="pauseTitle">
 <div class="pauseBrand">APEX <i>//</i></div>
 <h1 id="pauseTitle">比赛已暂停</h1>
@@ -134,6 +157,7 @@ nav [data-key="shift"]:active{color:#042235;background:#66efff}
 </dialog>
 <div id="results" role="dialog" aria-labelledby="resultTitle" hidden><div>
 <div id="resultMode"></div><h1 id="resultTitle"></h1><p id="resultStats"></p>
+<button class="driftEntry"></button>
 <button id="retry">再来一局 · R</button><button id="backMenu">主菜单 · M</button>
 </div></div>
 <nav hidden aria-label="驾驶控制"><div><button data-key="a" aria-label="左转">◀</button> <button data-key="d" aria-label="右转">▶</button></div><div><button data-key=" ">漂移</button> <button data-key="s">刹车</button> <button data-key="shift" aria-label="按住氮气加速">氮气</button> <button data-key="w">油门</button></div></nav>
@@ -151,6 +175,7 @@ nav [data-key="shift"]:active{color:#042235;background:#66efff}
 <header>APEX<i> //</i></header><small>赛车模拟器　 /　 CIRCUIT SERIES</small>
 <b id="brand"></b><h3 id="model"></h3><p id="style"></p>
 <button id="enter">我的车库　/　选车与改装 <strong>G　›</strong></button>
+<button class="driftEntry"></button>
 <div id="raceOptions">
 <label>比赛模式<select id="mode"></select></label>
 <label>AI 难度<select id="difficulty"></select></label>
@@ -170,6 +195,8 @@ nav [data-key="shift"]:active{color:#042235;background:#66efff}
 </section><div id="inspect" hidden><span>拖动环视 · 滚轮缩放</span><button id="lampTest" title="切换车灯预览 · L">近光灯</button><button id="turntable">自动旋转</button><button id="listen">试听</button><button class="mute" title="切换静音 (N)">声音开</button><button id="wider" aria-label="缩小">−</button><button id="closer" aria-label="放大">＋</button><button id="restore">复位</button><button id="expand">全屏赏车</button></div>
 <script src="three.min.js"></script>
 <script src="sim.js"></script>
+<script src="drift.js"></script>
+<script src="hazards.js"></script>
 <script src="render.js"></script>
 <script src="scenery-data.js"></script><script src="sky-reader.js"></script><script src="terrain.js"></script><script src="reflections.js"></script><script src="cinema.js"></script><script src="alpine.js"></script><script src="italia-data.js"></script><script src="italia.js"></script><script src="sports.js"></script><script src="roadside.js"></script><script src="trackside.js"></script><script src="showroom.js"></script><script src="occlusion-data.js"></script><script src="finish.js"></script><script src="exteriors-data.js"></script><script src="r8-rx7-data.js"></script><script src="exteriors.js"></script><script src="gloves.js"></script><script src="vehicle-rig.js"></script><script src="pudong-night.js"></script><script src="shanghai-map.js"></script><script src="shanghai-assets.js"></script><script src="landmarks-data.js"></script><script src="shanghai.js"></script><script src="world.js"></script><script src="sound.js"></script><script src="windshield.js"></script><script src="main.js"></script><script src="music.js"></script>
 </html>

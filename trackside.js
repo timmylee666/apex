@@ -42,6 +42,7 @@ function trackside(T,group,point,gate,zone,art){
   arrow.side=T.DoubleSide;sign.side=T.DoubleSide;
   for(const d of [-1,1]){
     for(let i=0;i<track.n;i+=4){
+      if(city&&bridgeGap(i))continue;
       const p=track.get(i);
       prop(steel,point(i,d*9.69,.91),.1,.06,4.13,-p.h);
       if(i%12===0)prop(accent,point(i,d*9.54,.71),.092,.213,.26,-p.h);
@@ -52,6 +53,7 @@ function trackside(T,group,point,gate,zone,art){
       }
     }
     for(let i=0;i<track.n;i+=city?24:60){
+      if(city&&bridgeGap(i))continue;
       const a=-track.get(i).h,l=city?7:6;
       prop(steel,point(i,d*10.12,l/2),.145,l,.145,a);
       prop(steel,point(i,d*8.9,l),2.58,.116,.137,a,0,d*-.118);
@@ -66,6 +68,7 @@ function trackside(T,group,point,gate,zone,art){
       }
     }
     for(let i=0;i<track.n;i+=10){
+      if(city&&bridgeGap(i))continue;
       if(i>76&&i<track.n-22&&i%310>48)continue;
       const a=-track.get(i).h;
       prop(steel,point(i,d*10.77,2.855),.06,5.71,.06,a);
