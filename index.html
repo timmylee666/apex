@@ -70,6 +70,15 @@ select{background:#162b40;color:white;font:bold 17px Arial;padding:10px;width:10
 #resultMode{color:#ff9262;font-weight:bold;letter-spacing:2px}
 #resultStats{white-space:pre-line;font-size:16px;line-height:1.75;color:#d2e6f7;font-variant-numeric:tabular-nums}
 #results button{padding:12px 16px;border-radius:5px}
+#lapWatch{display:block;width:100%;margin:0 0 12px;background:#123750;color:#adf4ff;border:1px solid #4799ab}
+#lapWatch[hidden],#lapBar[hidden]{display:none}
+#lapBar{position:fixed;z-index:10;bottom:max(14px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);width:min(94vw,540px);padding:10px;background:#051425ed;border:1px solid #54718a;border-radius:12px;display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:13px;font-variant-numeric:tabular-nums}
+#lapBar input{width:100%;accent-color:#ff713c;touch-action:none}
+#lapBar button{padding:8px;flex:1;white-space:nowrap;font-size:14px}
+#lapBar #lapTV{flex:1 0 100%;background:#112b42;letter-spacing:1px}
+#lapBar #lapTV[aria-pressed=true]{background:#a72c24;border-color:#ff8367;color:white}
+@media(max-height:480px){#lapBar{bottom:4px;padding:5px;gap:3px}#lapBar button{padding:4px}#lapBar #lapTV{flex:1 0 auto}}
+#lapTime{width:100%;color:#aeefff;text-align:center}
 #retry{background:#e94b14;border-color:#ff713c;margin-right:9px}
 @media(max-height:820px){article{padding:12px 0}header{font-size:38px}small{margin:5px 0 11px}#enter,#rules{margin-bottom:10px}#tracks button{padding:5px}#tracks svg{height:32px}#start{padding:12px}}
 @media(max-height:520px){#results>div{padding:12px}#resultTitle{font-size:26px}}
@@ -157,6 +166,7 @@ nav [data-key="shift"]:active{color:#042235;background:#66efff}
 </dialog>
 <div id="results" role="dialog" aria-labelledby="resultTitle" hidden><div>
 <div id="resultMode"></div><h1 id="resultTitle"></h1><p id="resultStats"></p>
+<button id="lapWatch" hidden>▶　回放本圈</button>
 <button class="driftEntry"></button>
 <button id="retry">再来一局 · R</button><button id="backMenu">主菜单 · M</button>
 </div></div>
@@ -193,12 +203,20 @@ nav [data-key="shift"]:active{color:#042235;background:#66efff}
 <label>漂移回正速度 <output></output><input id="recovery" type="range" min="2" max="8" step=".5"></label>
 </div><div id="shopActions"><button id="save">保存并重开</button><button id="reset">原厂</button> <button id="cancel">返回</button></div>
 </section><div id="inspect" hidden><span>拖动环视 · 滚轮缩放</span><button id="lampTest" title="切换车灯预览 · L">近光灯</button><button id="turntable">自动旋转</button><button id="listen">试听</button><button class="mute" title="切换静音 (N)">声音开</button><button id="wider" aria-label="缩小">−</button><button id="closer" aria-label="放大">＋</button><button id="restore">复位</button><button id="expand">全屏赏车</button></div>
+<div id="lapBar" hidden>
+<output id="lapTime"></output>
+<input id="lapSeek" type="range" min="0" step="1" aria-label="回放进度">
+<button id="lapTV" aria-pressed="false" title="自动切换机位 · T">电视转播</button>
+<button id="lapToggle">暂停</button><button id="lapRate">1×</button>
+<button id="lapView">视角</button><button id="lapHeli" title="摄影直升机 · H">航拍</button><button id="lapExit">返回成绩</button>
+</div>
 <script src="three.min.js"></script>
-<script src="sim.js"></script>
+<script src="sim.js?v=20261222r1"></script>
+<script src="beijing.js?v=20261222r1"></script>
 <script src="drift.js"></script>
 <script src="hazards.js"></script>
-<script src="render.js"></script>
-<script src="scenery-data.js"></script><script src="sky-reader.js"></script><script src="terrain.js"></script><script src="reflections.js"></script><script src="cinema.js"></script><script src="alpine.js"></script><script src="italia-data.js"></script><script src="italia.js"></script><script src="sports.js"></script><script src="roadside.js"></script><script src="trackside.js"></script><script src="showroom.js"></script><script src="occlusion-data.js"></script><script src="finish.js"></script><script src="exteriors-data.js"></script><script src="r8-rx7-data.js"></script><script src="exteriors.js"></script><script src="gloves.js"></script><script src="vehicle-rig.js"></script><script src="pudong-night.js"></script><script src="shanghai-map.js"></script><script src="shanghai-assets.js"></script><script src="landmarks-data.js"></script><script src="shanghai.js"></script><script src="world.js"></script><script src="sound.js"></script><script src="windshield.js"></script><script src="main.js"></script><script src="music.js"></script>
+<script src="render.js?v=20261222r1"></script>
+<script src="scenery-data.js"></script><script src="sky-reader.js"></script><script src="terrain.js"></script><script src="reflections.js?v=20261222r1"></script><script src="cinema.js?v=20261222r1"></script><script src="alpine.js"></script><script src="italia-data.js"></script><script src="italia.js"></script><script src="sports.js?v=20261222r1"></script><script src="roadside.js"></script><script src="trackside.js"></script><script src="showroom.js"></script><script src="occlusion-data.js"></script><script src="finish.js"></script><script src="exteriors-data.js"></script><script src="r8-rx7-data.js"></script><script src="amg-data.js?v=20261222r1"></script><script src="exteriors.js?v=20261222r1"></script><script src="gloves.js"></script><script src="vehicle-rig.js?v=20261222r1"></script><script src="pudong-night.js"></script><script src="shanghai-map.js"></script><script src="shanghai-assets.js"></script><script src="landmarks-data.js"></script><script src="shanghai.js"></script><script src="world.js?v=20261222r1"></script><script src="sound.js?v=20261222r1"></script><script src="windshield.js?v=20261222r1"></script><script src="main.js?v=20261222r1"></script><script src="music.js"></script>
 </html>
 
 

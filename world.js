@@ -60,16 +60,16 @@ function makeWorld(){
   let lastRoute=-1;
   function buildRoute(){
     const group=new T.Group();
-  terrain.ridge(group,route);
-  const surface=terrain.surface(["forest_ground_04","rock_boulder_dry","aerial_asphalt_01","snow_02"][route]);
+  if(route!==4)terrain.ridge(group,route);
+  const surface=terrain.surface(["forest_ground_04","rock_boulder_dry","aerial_asphalt_01","snow_02","aerial_asphalt_01"][route]);
   const turf=new T.MeshStandardMaterial({...surface,roughness:1});
-  turf.color.setScalar([1.48,1.54,.5,1.13][route]);
+  turf.color.setScalar([1.48,1.54,.5,1.13,.84][route]);
   if(route===1)turf.color.multiply(new T.Color(0xffad76));
 
-  const floor=new T.PlaneGeometry(route===2?2200:1100,route===2?2200:1100);
+  const floor=new T.PlaneGeometry(route===2||route===4?2200:1100,route===2||route===4?2200:1100);
   const floorUV=floor.attributes.uv;
   for(let k=0;k<floorUV.count;k++)floorUV.setXY(k,156*floorUV.getX(k),156*floorUV.getY(k));
-  const ground=mesh(group,floor,turf,route===2?0:200,-.094,0);ground.rotation.x=-Math.PI/2;ground.receiveShadow=true;
+  const ground=mesh(group,floor,turf,route===2||route===4?0:200,-.094,0);ground.rotation.x=-Math.PI/2;ground.receiveShadow=true;
   const positions=[],colors=[],uv=[],lanes=[],laneColors=[],laneUV=[];  function point(i,d,h){
     const p=track.get(i);return [p.x+p.cos*d,h+(route===2?deckHeight(i):0),-p.z+p.sin*d];
   }
@@ -81,14 +81,21 @@ function makeWorld(){
             const S=i/8,E=(i+1)/8,L=(l+h)/8,R=(r+top)/8;
       (pave?laneUV:uv).push(L,S,R,S,L,E,R,S,R,E,L,E);
       const color=new T.Color(c);
-      if(pave)color.multiplyScalar([2.85,3.25,2.3,3.42][route]);
+      if(pave)color.multiplyScalar([2.85,3.25,2.3,3.42,3.0][route]);
       for(let j=0;j<6;j++)(pave?laneColors:colors).push(color.r,color.g,color.b);
     }
-    band(-10,10,-.04,[0xb7ab91,0xf6b673,0x45435f,0xffffff][route]);band(-6.5,6.5,0,[0x727582,0x937f74,0x404959,0x929fa9][route],0,true);
+    band(-10,10,-.04,[0xb7ab91,0xf6b673,0x45435f,0xffffff,0x757677][route]);band(-6.5,6.5,0,[0x727582,0x937f74,0x404959,0x929fa9,0x656c72][route],0,true);
     for(const d of [-1,1]){
       band(6.26*d,6.46*d,.01,0xffffff);
-      band(6.5*d,7.25*d,0,route===2?0x484d55:i%6<3?[0xce432c,0x26201a,0x803d36,0x347bd7][route]:0xe3e1db,.06);
-      if(i%12<3)band(3*d,3.08*d,.008,0xe5e6da);
+      if(route===4){
+        band(6.5*d,7.25*d,0,i%4===0?0x838582:0x929391,.025);
+        band(7.25*d,9.35*d,.025,0x696c6d);
+        band(8.93*d,9.35*d,.034,0x45484b);
+        if(i%32===4)for(let slot=0;slot<7;slot++)band((8.1+slot*.10)*d,(8.15+slot*.10)*d,.043,0x292d30);
+      }else band(6.5*d,7.25*d,0,route===2?0x484d55:i%6<3?[0xce432c,0x26201a,0x803d36,0x347bd7,0xbc3726][route]:0xe3e1db,.06);
+      if(route===4){
+        if(i%10<4)band(2.13*d,2.27*d,.009,0xf4f1e4);
+      }else if(i%12<3)band(3*d,3.08*d,.008,0xe5e6da);
 
     }
     if(i<2)for(let j=0;j<16;j++)band(j*.8-6.4,j*.8-5.6,.015,(j+i)%2?0xffffff:0x14171d);
@@ -114,13 +121,14 @@ function makeWorld(){
   }
   const asphalt=mesh(group,tarmac,mirror.pavement(route));asphalt.receiveShadow=true;
   asphalt.material.defines.TRACK_SURFACE=1;
+  if(route===4)asphalt.material.defines.BEIJING_ROAD=1;
   if(route===2)asphalt.material.defines.SHANGHAI_LIGHTS=1;
   group.userData.road=asphalt.material;
   group.userData.hiddenInMirror=[asphalt,ground,edging];
-  terrain.undergrowth(group,point,route);
-  outcrops(T,terrain,group,point,route);
+  if(route!==4)terrain.undergrowth(group,point,route);
+  if(route!==4)outcrops(T,terrain,group,point,route);
   const trees=[];
-  if(route!==2)
+  if(route!==2&&route!==4)
   for(let i=0;i<track.n;i+=2)for(const d of [-1,1]){
     const [x,,z]=point(i,d*(13+noise(i+d)*46),0);
     if(track.nearRoad(x,z,5,144))continue;
@@ -164,13 +172,38 @@ function makeWorld(){
   for(const d of [-1,1])block(gate,0x122233,d*8,3,0,.4,6,.45);
   const sign=document.createElement("canvas");sign.width=2048;sign.height=256;
   const ctx=sign.getContext("2d");ctx.scale(2,2);ctx.fillStyle="#112134";ctx.fillRect(0,0,1024,128);
-  ctx.fillStyle="#fff";ctx.font="italic 900 82px Arial";ctx.textAlign="center";ctx.fillText(route===2?"上海   /   SHANGHAI":"A P E X    /    0 "+(route+1),512,89);
+  ctx.fillStyle="#fff";ctx.font="italic 900 82px Arial";ctx.textAlign="center";ctx.fillText(route===4?"北京   /   BEIJING":route===2?"上海   /   SHANGHAI":"A P E X    /    0 "+(route+1),512,89);
   ctx.fillStyle="#ff5422";ctx.fillRect(0,117,1024,11);
   const tex=new T.CanvasTexture(sign);tex.anisotropy=8;tex.colorSpace=T.SRGBColorSpace;
   mesh(gate,new T.PlaneGeometry(16.5,2),new T.MeshBasicMaterial({map:tex}),0,6,0);
-  trackside(T,group,point,gate,route,art);
+  if(route===4)buildBeijing(T,group,point);
+  else trackside(T,group,point,gate,route,art);
   if(hazards[route])group.userData.obstacle=buildObstacle(T,group,point,art,hazards[route]);
   gate.traverse(m=>{if(m.isMesh)m.castShadow=true});
+  if(route===4){
+    const strip=group.userData.sprint=new T.Group();
+    group.add(strip);
+    for(const distance of [dragStart,dragEnd]){
+      const line=new T.Group();strip.add(line);
+      place(line,{...fresh(),s:distance});
+      const finish=distance===dragEnd;
+      for(const d of [-1,1]){
+        block(line,0x142233,d*7.8,3.4,0,.38,6.8,.38);
+        block(line,0xf36123,d*7.8,3,.21,.2,5.8,.04);
+      }
+      for(let i=0;i<24;i++)for(let j=0;j<2;j++)
+        block(line,finish&&(i+j)%2?0x172333:0xffffff,(i-11.5)*.54,.018,j*.42,.54,.012,.42);
+      if(finish){
+        const banner=sign.cloneNode(),pen=banner.getContext("2d");
+        pen.fillStyle="#102235";pen.fillRect(0,0,2048,256);
+        pen.fillStyle="#ff692d";pen.fillRect(0,235,2048,21);
+        pen.fillStyle="white";pen.textAlign="center";pen.font="italic 900 146px Arial";
+        pen.fillText("终点   /   FINISH    402 m",1024,171);
+        const map=new T.CanvasTexture(banner);map.colorSpace=T.SRGBColorSpace;
+        mesh(line,new T.PlaneGeometry(16,2),new T.MeshBasicMaterial({map}),0,6,0);
+      }
+    }
+  }
     scene.add(group);
     // Route animation changes uniforms only. Bake the fixed transforms once.
     group.updateMatrixWorld(true);group.userData.staticWorld=true;
@@ -183,8 +216,8 @@ function makeWorld(){
     landscapes[route].visible=true;
     lastRoute=route;
     terrain.setSky(route);
-    scene.backgroundIntensity=[1.12,1.32,.35,1.12][route];
-    scene.fog.color.set([0xbcd1dc,0xffbf90,0x202c42,0xe6f5ff][route]);
+    scene.backgroundIntensity=[1.12,1.32,.35,1.12,1.25][route];
+    scene.fog.color.set([0xbcd1dc,0xffbf90,0x202c42,0xe6f5ff,0xc7d6e3][route]);
 
   }
   // Local exhaust outlets: lateral offsets, height, rear position and bore radius.
@@ -194,7 +227,8 @@ function makeWorld(){
     [[-.089,.089],.27,2.27,.055],
     [[0],.565,2.245,.085],
     [[-.682,.682],.326,2.15,.057],
-    [[-.524,.524],.285,2.089,.041]
+    [[-.524,.524],.285,2.089,.041],
+    [[-.744,-.613,.613,.744],.314,2.337,.038]
   ];
   const jetMap=art.soft("#ffffff"),jetPlane=new T.PlaneGeometry(1,1);
   const plume=new T.CylinderGeometry(.03,1,1,16,16,true);
@@ -270,8 +304,9 @@ function makeWorld(){
   let buildCar;
   function prepareCar({paint:color},i,inside){
     const cockpit=fleet[i].cockpit??i;
-    const model=i?sportsCar(T,cockpit,reflection,art,false,!inside&&typeof exteriorModels!=="undefined"):(buildCar??=loadItalia(T,reflection))(color,0);
+    const model=i?sportsCar(T,cockpit,reflection,art,false,!inside&&typeof exteriorModels!=="undefined",inside):(buildCar??=loadItalia(T,reflection))(color,0);
     finishCar(T,model,cockpit);
+    if(inside&&i&&typeof exteriorModels!=="undefined")fitDriverHood(T,model,getCar(i),i);
     model.root.userData.vehicle=true;
     scene.add(model.root);
     if(!i)mesh(model.root,new T.PlaneGeometry(.405,.101),art.decal("APX  45"+(8-i),"#f3eddf","#182635",82),0,.61,2.234).rotation.x=-.34;
@@ -281,7 +316,7 @@ function makeWorld(){
     model.halos=[];
     for(const d of [-1,1]){
       const halo=new T.Sprite(new T.SpriteMaterial({map:glow,transparent:true,blending:T.AdditiveBlending,depthWrite:false,opacity:.24}));
-      halo.position.set([.768,.675,.643,.684,.645,.56][i]*d,[.887,.778,.735,.638,.743,.725][i],[2.11,2.254,2.16,2.14,2.086,2.007][i]);
+      halo.position.set([.768,.675,.643,.684,.645,.56,.593][i]*d,[.887,.778,.735,.638,.743,.725,.84][i],[2.11,2.254,2.16,2.14,2.086,2.007,2.22][i]);
       halo.scale.set(i?.46:.29,i?.118:.225,1);model.root.add(halo);model.halos.push(halo);
     }
     vehicleRig(T,model,i,art,contact,false);
@@ -451,6 +486,30 @@ function makeWorld(){
   return function render(demo){
     renderScene(demo||{car,bots,viewMode,inMenu,paused,effect:driftRewards.effect},!!demo);
   };
+  function frameBroadcast(camera,p,car,{kind,block,side,phase},portrait){
+    const road=track.at(car.s),push=phase/4;
+    const width=portrait?12:8;
+    if(kind==="赛道旁"){
+      const a=track.at(block.s),offset=side*6.5;
+      const base=route===2?bridgePose(block)?.height||0:0;
+      camera.position.set(a.x+a.cos*offset,base+5.8,-a.z+a.sin*offset);
+    }else{
+      // Longitudinal offset, lateral offset and height in road coordinates.
+      let along=-9+push*2,lateral=side*1.6,height=1.8;
+      switch(kind){
+        case "空中跟拍":along=-17;lateral=side*(6-5*push);height=22+4*push;break;
+        case "高位俯拍":along=-5;lateral=side*3;height=15;break;
+        case "车头反拍":along=10+push*3;lateral=side*2;height=2.1+push;break;
+        case "弯道跟拍":along=-7;lateral=side*5;height=7;break;
+        case "侧后跟拍":along=-6-push*3;lateral=side*4;height=3.7;break;
+      }
+      camera.position.set(p.x+road.sin*along+road.cos*lateral,p.y+height,p.z-road.cos*along+road.sin*lateral);
+    }
+    const distance=camera.position.distanceTo(p);
+    const span=width*Math.max(1,.72/camera.aspect)+distance*.24;
+    camera.fov=clamp(360/Math.PI*Math.atan(span/(2*distance)),12,85);
+    camera.lookAt(p.x,p.y+.65,p.z);
+  }
   function renderScene({car,bots,viewMode,inMenu,paused,effect},watching){
     const now=performance.now(),elapsed=clamp((now-lastFrame)*.001,0,.08);lastFrame=now;
     if(!paused||inMenu)weatherTime+=elapsed;
@@ -461,6 +520,7 @@ function makeWorld(){
     }
     changeRoute();
     if(!garage)terrain.detail(route,quality);
+    if(route===4)landscapes[route].userData.sprint.visible=mode==="drag"&&!inMenu&&!garage&&!watching;
     ambient.intensity=route===2&&!garage?.88:1.74;
     if(garage&&!studio){
       studio=showroom(T,art,mirror);scene.add(studio);
@@ -474,12 +534,12 @@ function makeWorld(){
     }else{
       const {rain:r,snow:s,fog:f}=weather;
       if(route===2)landscapes[route].userData.shanghai(weatherTime,car,bots);
-      else landscapes[route].userData.obstacle(car,inMenu||watching);
+      else landscapes[route].userData.obstacle?.(car,inMenu||watching);
       const cloud=.94*r+.87*s+f;
-      scene.fog.density=[.005,.006,.00195,.007][route]+(route===2?.00079:.012)*r+.018*s+.034*f;
+      scene.fog.density=[.005,.006,.00195,.007,.00255][route]+(route===2?.00079:.012)*r+.018*s+.034*f;
       hazeColor.set(route===2?0x212735:0xb9c5ce);
       if(route!==2)hazeColor.lerp(snowHaze,s);
-      scene.fog.color.set([0xbcd1dc,0xffbf90,0x161e32,0xe6f5ff][route]).lerp(hazeColor,cloud);
+      scene.fog.color.set([0xbcd1dc,0xffbf90,0x161e32,0xe6f5ff,0xc7d6e3][route]).lerp(hazeColor,cloud);
       const sky=terrain.sky.material.uniforms;
       sky.cloud.value=cloud;sky.mistColor.value.copy(scene.fog.color);
       landscapes[route].userData.snowDepth.value=s;
@@ -487,14 +547,15 @@ function makeWorld(){
       road.roughness=.76-.49*r-.11*f+.1*s;
       road.normalScale.setScalar(.77-.38*r-.22*s);
       road.color.setScalar(1-.27*r-.09*f);
-      sun.color.set([0xffebca,0xffc287,0x9eb3db,0xd3eaff][route]);
+      sun.color.set([0xffebca,0xffc287,0x9eb3db,0xd3eaff,0xffe3b9][route]);
       sun.color.lerp(hazeColor,.53*cloud);
-      sun.intensity=[3.58,4.2,.85,3.1][route]*(1-.61*cloud);
+      sun.intensity=[3.58,4.2,.85,3.1,3.95][route]*(1-.61*cloud);
     }
     const show=inMenu||garage;
     const inside=!show&&viewMode===cockpitView;
-    camera.fov=show?45:inside?66:[55,57,68,75][viewMode]+Math.min(9,car.v*.15);
-    if(!show)camera.fov+=car.boostFx*Math.min(1,car.v/32)*(inside?1.2:2.8);
+    const aerial=!show&&viewMode===heliView;
+    camera.fov=show?45:inside?66:aerial?38:[55,57,68,75][viewMode]+Math.min(9,car.v*.15);
+    if(!show&&!inside)camera.fov+=car.boostFx*Math.min(1,car.v/32)*2.8;
     camera.aspect=W/H;camera.clearViewOffset();
     for(const m of cars)m.root.visible=false;
     const current=getCar(selected,inside),root=current.root;
@@ -541,9 +602,9 @@ function makeWorld(){
     smoke.forEach(m=>m.visible=!show&&m.material.opacity>.01);
     driftTrail.update(current,car,car.flight?null:effect,show,paused?0:elapsed,renderer.domElement.height);
     const portrait=W<=(garage?750:600)&&W<H;
-    const desired=track.at(car.s).h+car.angle*.64;
+    const desired=aerial?track.at(car.s+6).h:track.at(car.s).h+car.angle*.64;
     if(show||lastCar!==car||viewMode!==lastView)follow=desired;
-    else follow+=Math.atan2(Math.sin(desired-follow),Math.cos(desired-follow))*(1-Math.exp(-elapsed*12));
+    else if(!paused)follow+=Math.atan2(Math.sin(desired-follow),Math.cos(desired-follow))*(1-Math.exp(-elapsed*(aerial?3.8:12)));
     lastCar=show?null:car;lastView=viewMode;
     if(garage&&orbit.auto)orbit.angle+=elapsed*.155;
     const h=show?(garage?orbit.angle:track.at(0).h+2.34+.22*Math.sin(performance.now()*.00036)):
@@ -551,6 +612,17 @@ function makeWorld(){
     if(inside){
       current.driverEye.getWorldPosition(camera.position);
       current.driverEye.getWorldQuaternion(camera.quaternion);
+    }else if(!show&&!watching&&playback?.tv){
+      frameBroadcast(camera,root.position,car,broadcastShot(),portrait);
+    }else if(aerial){
+      // Track the road heading independently of drift and chassis movement.
+      const speed=clamp(car.v/75,0,1),time=session.elapsed;
+      const side=(portrait?3:6)*Math.sin(time*.24+.8);
+      const back=14+speed*6,height=19+speed*7+1.2*Math.sin(time*.53);
+      const sin=Math.sin(follow),cos=Math.cos(follow),p=root.position;
+      const lead=2+speed*2.5;
+      camera.position.set(p.x-sin*back+cos*side,p.y+height,p.z+cos*back+sin*side);
+      camera.lookAt(p.x+sin*lead,p.y+.6,p.z-cos*lead);
     }else{
       const distance=garage?Math.min(8.35,Math.max(orbit.full?5.9:6.23,(orbit.full?9:11)*H/W)):show?(portrait?6.95*H/W:Math.max(6.6,10.65*H/W)):[6.55,9.4,-.96,-2.53][viewMode]*(viewMode<2?Math.max(1,.69*H/W):1);
       if(garage)camera.fov=Math.max(orbit.full?33:38,2*Math.atan((portrait||orbit.full?3.2:W<1100?4.85:4.38)*H/(distance*W))*180/Math.PI);

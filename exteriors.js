@@ -59,7 +59,7 @@ function buildExterior(T,id,paint,lights){
   }
   const offset=new T.Vector3(0,-.42,0);
   let steering;
-  return {root,update(m,wheels,night){
+  return {root,shell,update(m,wheels,night){
     steering??=pivots.map(({pivot})=>wheels.find(w=>w.position.x*pivot.position.x>0&&w.position.z*pivot.position.z>0));
     shell.rotation.set(m.pitch,0,m.roll);
     shell.position.set(0,.42+m.lift,0).add(offset.set(0,-.42,0).applyQuaternion(shell.quaternion));
@@ -70,4 +70,67 @@ function buildExterior(T,id,paint,lights){
       rotor.rotation.x=-m.travel[i]/pivot.position.y%(2*Math.PI);
     }
   }};
+}
+
+// Cut the dashboard shell only after finishCar has consumed the baked shading.
+// Reuse exterior vertex buffers so hood details and paint follow the selected car.
+function fitDriverHood(T,cabin,exterior,id){
+  const cut=[0,-1.19,-.96,-1.19,-1.15,-.94,-.91][id];
+  function subset(geometry,front,painted=false){
+    const p=geometry.attributes.position,src=geometry.index?.array;
+    if(!src)return front?null:geometry;
+    const out=[];
+    for(let j=0;j<src.length;j+=3){
+      const a=src[j],b=src[j+1],c=src[j+2];
+      const z=Math.min(p.getZ(a),p.getZ(b),p.getZ(c));
+      // Long interior triangles can reach beyond the hood cut while their
+      // other corners extend all the way into the driver's seat.
+      const rear=Math.max(p.getZ(a),p.getZ(b),p.getZ(c));
+      const boundary=id===6?-2.02:cut+(painted?.09:-.11);
+      if(front?rear<boundary:z>=cut)out.push(a,b,c);
+    }
+    if(!out.length)return null;
+    if(out.length===src.length)return geometry;
+    const result=new T.BufferGeometry();
+    for(const [name,attr] of Object.entries(geometry.attributes))result.setAttribute(name,attr);
+    result.setIndex(out);
+    return result;
+  }
+  for(const wheel of cabin.wheels)wheel.visible=false;
+  for(const part of cabin.root.children){
+    if(!part.isMesh||part.material===cabin.glazed)continue;
+    const geo=subset(part.geometry,false);
+    if(geo)part.geometry=geo;else part.visible=false;
+  }
+  for(const part of exterior.shell.children){
+    if(!part.isMesh||part.material.transparent||part.position.z>0)continue;
+    if(id===6&&part.material!==exterior.paint)continue;
+    const geo=subset(part.geometry,true,part.material===exterior.paint);
+    if(!geo)continue;
+    const hood=new T.Mesh(geo,part.material===exterior.paint?cabin.paint:part.material);
+    hood.receiveShadow=true;
+    cabin.root.add(hood);
+  }
+  // Continuous matte scuttle between the dashboard and imported panels.
+  const sill=new T.PlaneGeometry(1.62,1,48,8),pos=sill.attributes.position;
+  const height=[0,.772,.882,.767,.774,.838,.918][id];
+  for(let i=0;i<pos.count;i++){
+    const x=pos.getX(i),v=pos.getY(i)+.5,q=x*x;
+    pos.setXYZ(i,x,.795+(height-.795)*v-.043*q+.009*Math.sin(Math.PI*v),
+      -.54+([2,5,6].includes(id)?-.38+.09*q:cut-.18+.15*q+.54)*v);
+  }
+  sill.computeVertexNormals();
+  cabin.root.add(new T.Mesh(sill,new T.MeshStandardMaterial({color:0x16191e,roughness:.92,side:T.DoubleSide})));
+  if([2,5,6].includes(id)){
+    const panel=new T.PlaneGeometry(1.66,1,64,24),p=panel.attributes.position;
+    const crown=id===6?.904:id===2?.849:.797;
+    for(let i=0;i<p.count;i++){
+      const x=p.getX(i),v=p.getY(i)+.5;
+      const ridge=Math.exp(-((Math.abs(x)-.52)**2)/.002);
+      p.setXYZ(i,x,crown-.052*x*x+.009*ridge-.18*v*v,-.91-1.16*v);
+    }
+    panel.computeVertexNormals();
+    panel.setAttribute("color",new T.BufferAttribute(new Uint8Array(p.count*3).fill(255),3,true));
+    cabin.root.add(new T.Mesh(panel,cabin.paint));
+  }
 }

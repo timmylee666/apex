@@ -32,8 +32,11 @@ const views=[
   {name:"远景",engine:.76,wind:.13},
   {name:"引擎盖",engine:.83,wind:.23},
   {name:"前杠",engine:.62,wind:.27},
-  {name:"驾驶位",engine:.72,wind:.09}
+  {name:"驾驶位",engine:.72,wind:.09},
+  {name:"摄影直升机",engine:.44,wind:.12}
 ];
+const heliView=5;
+let groundView=viewMode>=0&&viewMode<heliView?viewMode:0;
 if(!Number.isInteger(viewMode)||!views[viewMode])viewMode=0;
 const cockpitView=4;
 const windshield=createWindshield();
@@ -42,16 +45,123 @@ let mode=read("apex-mode","open"),difficulty=read("apex-difficulty",1);
 if(!Object.hasOwn(modes,mode))mode="open";
 if(!Number.isInteger(difficulty)||!difficulties[difficulty])difficulty=1;
 let session=newEvent(mode),eventRecord,eventBest=0;
+let lapTape=null,playback=null;
+const lapKeys=["w","s","a","d"," ","shift"];
+const lapSeek=$("#lapSeek");
+function recordTrial(){
+  const i=lapTape.length++;
+  if(i%120===0){
+    lapTape.blocks.push({car:structuredClone(car),climate:weather.elapsed,inputs:new Uint8Array(120)});
+  }
+  lapTape.blocks.at(-1).inputs[i%120]=lapKeys.reduce((bits,k,j)=>keys[k]?bits|(1<<j):bits,0);
+}
+function replayStep(){
+  const i=playback.index++;
+  const bits=lapTape.blocks[Math.floor(i/120)].inputs[i%120];
+  lapKeys.forEach((k,j)=>keys[k]=!!(bits&(1<<j)));
+  advanceClimate(dt);
+  step(car,keys,dt);
+  updateInstruments(car,selected,keys);
+  session.elapsed=playback.index*dt;
+}
+function broadcastShot(){
+  // Use recorded checkpoints so seeking and changing rate preserve the edit.
+  const seconds=playback.index/120;
+  const segment=Math.floor(seconds/4),phase=seconds%4;
+  const block=lapTape.blocks[Math.min(segment*4+2,lapTape.blocks.length-1)].car;
+  const curve=Math.sin(track.at(block.s+14).h-track.at(block.s-14).h);
+  const side=Math.abs(curve)>.12?-Math.sign(curve):segment%2?1:-1;
+  let kind=["低位追车","赛道旁","空中跟拍","车头反拍","侧后跟拍","赛道旁"][segment%6];
+  if(kind==="赛道旁"){
+    if(block.v<6)kind="高位俯拍";
+    else if(Math.abs(phase-2)*block.v>38)kind=phase<2?"侧后跟拍":"低位追车";
+  }
+  if(kind==="车头反拍"&&Math.abs(curve)>.22)kind="弯道跟拍";
+  return {kind,block,side,phase};
+}
+function toggleBroadcast(){
+  if(!world||!playback)return;
+  if(playback.tv){
+    playback.tv=false;viewMode=playback.manualView;
+  }else{
+    playback.manualView=viewMode;playback.tv=true;viewMode=0;
+  }
+  refresh();invalidateFrame();
+}
+$("#lapTV").onclick=toggleBroadcast;
+function replayUI(){
+  const tv=$("#lapTV");
+  tv.hidden=!world;
+  const title=playback.tv?"● 电视转播　·　"+broadcastShot().kind+"　·　退出":"电视转播";
+  if(tv.textContent!==title){
+    tv.textContent=title;
+    tv.setAttribute("aria-pressed",String(!!playback.tv));
+  }
+  lapSeek.value=playback.index;
+  const elapsed=playback.index===lapTape.length?playback.result.elapsed:session.elapsed;
+  $("#lapTime").textContent="单圈回放　"+(elapsed?format(elapsed):"00:00.000")+" / "+format(playback.result.elapsed);
+  $("#lapToggle").textContent=playback.index===lapTape.length?"重播":paused?"继续":"暂停";
+  $("#lapRate").textContent=playback.rate+"×";
+}
+function seekTrial(target){
+  const n=Math.floor(Math.min(target,lapTape.length-1)/120),block=lapTape.blocks[n];
+  car=structuredClone(block.car);
+  weather.elapsed=block.climate;advanceClimate(0);
+  playback.index=n*120;playback.credit=0;
+  session.elapsed=n;keys={};
+  while(playback.index<target)replayStep();
+  replayUI();invalidateFrame();
+}
+function tickPlayback(){
+  if(paused)return;
+  playback.credit+=playback.rate;
+  while(playback.credit>=1&&playback.index<lapTape.length){
+    replayStep();playback.credit--;
+  }
+  if(playback.index===lapTape.length)pause(true);
+}
+$("#lapWatch").onclick=()=>{
+  if(!session.done||!lapTape?.length)return;
+  playback={result:session,finish:car,climate:weather.elapsed,rate:1,originalView:viewMode};
+  session=newEvent("trial");lapSeek.max=lapTape.length;
+  seekTrial(0);pause(false);
+};
+lapSeek.oninput=()=>seekTrial(+lapSeek.value);
+$("#lapToggle").onclick=()=>{
+  if(playback.index===lapTape.length){seekTrial(0);pause(false)}
+  else pause(!paused);
+};
+$("#lapRate").onclick=()=>{
+  playback.rate=playback.rate===2 ? 0.5 : playback.rate*2;
+  replayUI();
+};
+$("#lapView").onclick=()=>cameraChange();
+$("#lapHeli").onclick=()=>toggleHeli();
+$("#lapExit").onclick=()=>{
+  session=playback.result;car=playback.finish;
+  viewMode=playback.originalView;
+  weather.elapsed=playback.climate;advanceClimate(0);
+  playback=null;pause(true);
+};
 for(const [key,m] of Object.entries(modes))$("#mode").add(new Option(m.name,key));
 for(const [i,d] of difficulties.entries())$("#difficulty").add(new Option(d.name,i));
 $("#difficulty").add(new Option("无对手","solo"));
-$("#mode").onchange=e=>{mode=e.target.value;storeValue("apex-mode",mode);refresh()};
+$("#mode").onchange=e=>{
+  const last=mode;
+  mode=e.target.value;storeValue("apex-mode",mode);
+  if(mode==="drag"||last==="drag"){
+    route=mode==="drag"?4:read("apex-route",0);
+    selectTrack(route);resetClimate();
+  }
+  refresh();
+};
 $("#difficulty").onchange=e=>{difficulty=Number(e.target.value);storeValue("apex-difficulty",difficulty);refresh()};
 $("#retry").onclick=start;$("#backMenu").onclick=home;
 let tune=setup(selected),drafts,backup;
 function resetClimate(){
-  setClimate(read("apex-weather-"+route,[0,0,2,3][route]));
+  setClimate(read("apex-weather-"+route,[0,0,2,3,0][route]));
 }
+if(mode==="drag")route=4;
 selectTrack(route);resetClimate();
 for(const [i,c] of climates.entries()){
   const button=document.createElement("button");
@@ -62,7 +172,7 @@ for(const [i,c] of climates.entries()){
 for(const [i,f] of fleet.entries())$("#modelSelect").add(new Option(f.brand+" "+f.name,i));
 for(const [i,r] of routes.entries()){
   const button=document.createElement("button");
-  const scale=i===2?.43:1,center=i===2?-33:210;
+  const scale=i===2?.43:i===4?.5:1,center=i===2?-33:i===4?25:210;
   const path=r.path.line.filter((_,i)=>i%7===0).map(p=>Math.round(210+(p.x-center)*scale)+","+Math.round(-p.z*scale)).join(" ");
   button.innerHTML='<svg viewBox="-30 -270 500 540"><polygon points="'+path+'" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-width="31"/></svg><div>'+r.name+'<span>'+(r.path.n/1000).toFixed(2)+' KM</span></div>';
   button.onclick=()=>{route=i;selectTrack(i);resetClimate();storeValue("apex-route",i);refresh()};
@@ -79,16 +189,26 @@ function refresh(){
   $("#difficulty").value=solo?"solo":difficulty;
   $("#rules").textContent=modes[mode].hint;
   $("#mapCredit").hidden=route!==2;
-  const eventHint=hazard?hazard.name+" · 靠"+(hazard.side>0?"右":"左")+"避让":"第二座桥断开 20 米，建议 90 km/h 以上直线起跳";
-  $("#hint").textContent=routes[route].tag+"　 /　 "+(solo?"单人挑战":difficulty===3?"4 车竞速 · 对手满改":"4 车竞速")+"　 /　 "+eventHint;
+  const eventHint=hazard?hazard.name+" · 靠"+(hazard.side>0?"右":"左")+"避让":route===4?"长直道尽头提前制动":"第二座桥断开 20 米，建议 90 km/h 以上直线起跳";
+  const sprint=mode==="drag";
+  $("#tracks").hidden=sprint;$("#tracks").previousElementSibling.hidden=sprint;
+  for(const button of nav.querySelectorAll("[data-key]"))button.hidden=sprint&&["a","d"," "].includes(button.dataset.key);
+  if(sprint)$("#hint").textContent="北京长安街　 /　 1 对 1　 /　 "+(touch?"按住氮气加速":"Shift 氮气加速");
+  else $("#hint").textContent=routes[route].tag+"　 /　 "+(solo?"单人挑战":difficulty===3?"4 车竞速 · 对手满改":"4 车竞速")+"　 /　 "+eventHint;
   [...$("#climate").children].forEach((b,i)=>b.setAttribute("aria-pressed",String(i===weather.mode)));
   $("#forecast").textContent=climates[weather.mode].hint;
   $("#angle").textContent=views[viewMode].name+(touch?"":" · C");
+  $("#lapHeli").hidden=!world;
+  $("#lapHeli").textContent=viewMode===heliView?"退出航拍":"航拍";
+  $("#lapHeli").setAttribute("aria-pressed",String(viewMode===heliView));
   [...$("#tracks").children].forEach((b,i)=>b.classList.toggle("active",i===route));
   panel.hidden=!garage;menu.hidden=!inMenu||garage;
-  controls.hidden=nav.hidden=paused||inMenu||garage||session.done;
+  controls.hidden=nav.hidden=!!playback||paused||inMenu||garage||session.done;
+  $("#lapWatch").hidden=!session.done||!lapTape?.length;
+  $("#lapBar").hidden=!playback;
+  if(playback)replayUI();
   $("#results").hidden=!session.done;
-  const showPause=paused&&!inMenu&&!garage&&!session.done;
+  const showPause=!playback&&paused&&!inMenu&&!garage&&!session.done;
   if(showPause&&!overlay.open)overlay.showModal();
   if(!showPause&&overlay.open)overlay.close();
 }
@@ -99,9 +219,11 @@ function pause(value){
   refresh();dispatchEvent(new Event("apex-scene"));
 }
 function start(){
+  playback=null;lapTape=mode==="trial"?{length:0,blocks:[]}:null;
   inMenu=false;garage=false;
   session=newEvent(mode);
   car=fresh();bots=modes[mode].solo?[]:grid(selected,difficulty);Object.assign(config,tune);
+  if(mode==="drag")stageSprint(session,car,bots,difficulty);
   setClimate(weather.mode);
   record="apex-best-"+(route===2?"shanghai3184":route)+"-"+selected+"-weather-"+weather.mode;best=read(record,0);
   eventRecord=record+"-"+mode+(modes[mode].solo?"":"-"+difficulty);
@@ -111,11 +233,21 @@ function start(){
 function finishEvent(){
   const drift=mode==="drift",ko=mode==="knockout";
   const value=drift?Math.floor(car.score):ko?session.place:session.elapsed;
-  const improved=drift?value>eventBest:!eventBest||value<eventBest;
+  const improved=!session.dnf&&(drift?value>eventBest:!eventBest||value<eventBest);
   if(improved){eventBest=value;storeValue(eventRecord,value)}
   const display=n=>drift?n+" 分":ko?"第 "+n+" 名":format(n);
   $("#resultMode").textContent=routes[route].name+"  /  "+modes[mode].name+(modes[mode].solo?"":" · "+difficulties[difficulty].name);
   $("#resultTitle").textContent=modes[mode].solo?display(value):session.place===1?"冠军":"第 "+session.place+" 名";
+  if(mode==="drag"){
+    $("#resultTitle").textContent=session.dnf?"未完赛":session.place===1?"抢先冲线":"惜败";
+    $("#resultStats").textContent=[
+      session.dnf?"超出 30 秒时限":"402 米  "+format(value)+"  ·  "+car.trap.toFixed(1)+" km/h",
+      "0–100 km/h  "+(car.zero100?car.zero100.toFixed(3)+" 秒":"—"),
+      bots[0].spec.name+"  ·  "+(bots[0].finishTime?format(bots[0].finishTime):"尚未冲线"),
+      (improved?"新纪录":"个人最佳")+"  "+format(eventBest)
+    ].join("\n");
+    pause(true);return;
+  }
   $("#resultStats").textContent=[
     ko?(session.place===1?"最后幸存":"末位淘汰")+" · "+Math.round(session.elapsed)+" 秒":
     drift?"90 秒漂移挑战":mode==="trial"?tune.name:"三圈总用时  "+format(value),
@@ -124,7 +256,17 @@ function finishEvent(){
   pause(true);
 }
 function tickRace(dt){
+  if(playback){tickPlayback();return}
+  if(mode==="drag"){
+    if(paused||session.done)return;
+    sprintTick(session,car,bots[0],keys,dt);
+    if(session.staged)advanceClimate(dt);
+    updateInstruments(car,selected,keys);
+    if(session.done)finishEvent();
+    return;
+  }
   if(paused||(!session.elapsed&&!keys.w&&!keys.shift&&!car.v))return;
+  if(lapTape)recordTrial();
   advanceClimate(dt);
   const lap=step(car,keys,dt);
   if(lap){
@@ -138,6 +280,7 @@ function tickRace(dt){
   if(session.done)finishEvent();
 }
 function home(){
+  playback=lapTape=null;
   session=newEvent(mode);setClimate(weather.mode);inMenu=true;car=fresh();bots=grid(selected);pause(true);
 }
 let garageLights=1;
@@ -203,9 +346,27 @@ $("#escape").onclick=()=>pause(true);
 $("#resume").onclick=()=>pause(false);
 $("#restart").onclick=start;
 overlay.oncancel=e=>{e.preventDefault();pause(false)};
-function cameraChange(){viewMode=(viewMode+1)%views.length;storeValue("apex-camera",viewMode);refresh()}
+function cameraChange(next){
+  if(playback?.tv)toggleBroadcast();
+  if(viewMode!==heliView)groundView=viewMode;
+  viewMode=Number.isInteger(next)?next:(viewMode+1)%(world?views.length:heliView);
+  if(!playback)storeValue("apex-camera",viewMode);
+  refresh();invalidateFrame();
+}
+function toggleHeli(){
+  if(world)cameraChange(viewMode===heliView?groundView:heliView);
+}
 $("#angle").onclick=cameraChange;
 function input(k,v){
+  if(v&&k==="h"&&!inMenu&&!garage&&!session.done&&(!paused||playback)){toggleHeli();return}
+  if(playback){
+    if(v&&k==="t")toggleBroadcast();
+    if(v&&k==="escape")$("#lapExit").click();
+    if(v&&k==="c")cameraChange();
+    if(v&&(k===" "||k==="p"))$("#lapToggle").click();
+    if(v&&(k==="a"||k==="d"))seekTrial(clamp(playback.index+(k==="a"?-600:600),0,lapTape.length));
+    return;
+  }
   if(v&&k==="n"){toggleMute();return}
   if(v&&k==="q"){cycleQuality();return}
   if(v&&k==="f"){$("#fps").hidden=!$("#fps").hidden;return}
@@ -264,6 +425,8 @@ document.addEventListener("visibilitychange",()=>{if(document.hidden&&!paused)pa
 addEventListener("blur",()=>{if(!garage&&!inMenu)pause(true);keys={}});
 addEventListener("resize",resize);resize();refresh();
 try{world=makeWorld()}catch(e){console.warn("WebGL unavailable",e)}
+if(!world&&viewMode===heliView)viewMode=0;
+refresh();
 let frameDirty=true;
 function invalidateFrame(){frameDirty=true}
 for(const event of ["resize","apex-scene","pageshow"])addEventListener(event,invalidateFrame);
@@ -297,6 +460,7 @@ function frame(now){
     }
   }
   windshield.update(now);
+  if(playback&&!paused)replayUI();
   // Keep audio and controls alive while a still frame remains on screen.
   const demo=driftRewards.demo;
   const still=demo?demo.paused:paused&&(garage?!orbit.auto:!inMenu);

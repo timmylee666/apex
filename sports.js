@@ -1,6 +1,6 @@
 "use strict";
 // All measurements in metres. Positive Z points towards the rear axle.
-function sportsCar(T,id,env,art,distant=false,exteriorOnly=false){
+function sportsCar(T,id,env,art,distant=false,exteriorOnly=false,driverView=false){
   const root=new T.Group(),wheels=[],spec=fleet[id],sv=id===1,rs=id===2,p1=id===3;
   const V=T.Vector3,pi=Math.PI,{sin,cos,sqrt,abs,exp,pow}=Math;
   const mix=(a,b,t)=>a+(b-a)*t,gauss=(x,s)=>exp(-(x*x)/(s*s));
@@ -87,6 +87,11 @@ function sportsCar(T,id,env,art,distant=false,exteriorOnly=false){
     y-=.026*gauss(u-.53,.082)*gauss(z+1.67,.486);
     y-=.065*gauss(u-.57,.118)*gauss(z-1.674,.592)*(rs?.2:1);
     if(u>crest)y+=(shoulder(z,b)-b)*((u-crest)/(1-crest))**2;
+    // Keep the hood continuous between the fender crests in the driver view.
+    if(driverView&&z<-.65&&u<crest){
+      const blend=Math.exp(-(((z+(rs?1.28:1.46))/.51)**2));
+      y+=Math.max(0,f-.015-y)*blend*(1-(u/crest)**6);
+    }
     return [w*x,y,bend(z,u)];
   }
   function arch(z){
@@ -110,7 +115,7 @@ function sportsCar(T,id,env,art,distant=false,exteriorOnly=false){
     v[2]+=rear?offset:-offset;return v;
   }
   function over(z,x,h=.004){const p=deck(z,x);p[1]+=h;return p}
-  function trace(m,fn,r=.003,n=40){tube(m,seq(n,fn),r,root,n)}
+  function trace(m,fn,r=.003,n=40){return tube(m,seq(n,fn),r,root,n)}
   // Finely sampled curved body with open wheel wells and a recessed cockpit.
   const front=rs?-1.036:sv?-1.287:-1.308,back=rs?1.72:sv?1.44:1.56;
   function cutout(z){return .68*clamp((z-front)/.33,0,1)*clamp((back-z)/.61,0,1)}
@@ -272,10 +277,19 @@ function sportsCar(T,id,env,art,distant=false,exteriorOnly=false){
       p[1]+=h;p[2]-=.006;
       return p;
     };
-    gridMesh(black,60,4,(u,v)=>screen(1.68*u-.84,.006+.045*v,.006));
+    if(driverView){
+      // Bridge the curved windshield sill to the dashboard.
+      // Preserve the baked shading's material batches and vertex order.
+      gridMesh(black,60,4,(u,v)=>{
+        const q=2*u-1,p=canopy(front,q);
+        return [mix(p[0],q*.78,v),mix(p[1]+.005,.793-.038*q*q,v),mix(p[2],-.66,v)];
+      });
+    }else gridMesh(black,60,4,(u,v)=>screen(1.68*u-.84,.006+.045*v,.006));
     for(const d of [-1,1]){
-      trace(black,u=>screen(d*(.023+.707*u),.086-.027*u,.012),.009,26);
-      trace(graphite,u=>screen(d*(.693-.372*u),.041+.034*u,.017),.007,18);
+      const blade=trace(black,u=>screen(d*(.023+.707*u),.086-.027*u,.012),.009,26);
+      const arm=trace(graphite,u=>screen(d*(.693-.372*u),.041+.034*u,.017),.007,18);
+      // Drop only the static wiper triangles. Their vertices still consume shading bytes.
+      if(driverView){blade.geometry.setIndex([]);arm.geometry.setIndex([])}
       trace(black,u=>canopy(mix(roofStart,roofEnd,u),d*.737),.006,36);
     }
   }

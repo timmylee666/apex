@@ -102,7 +102,7 @@ function compositor(T,renderer,scene,camera){
         halo+=.076*wide;
       }
       c+=halo*mix(.15,.34,night);
-      if(wet&&d>1.35&&v.y>.39){
+      if(wet&&d>.68&&v.y>.35){
         vec4 bead=texture2D(glass,v);
         if(bead.a>.01){
           if(bead.b<.48)c=mix(c,bead.rgb*.18,bead.a);
@@ -168,8 +168,8 @@ function compositor(T,renderer,scene,camera){
     u.ultra.value=Number(quality===3);
     u.speed.value=show||paused?0:(clamp((car.v-22)/52,0,1)+.46*car.boostFx*clamp(car.v/34,0,1))*(quality===3?.54:1);
     u.night.value=Number(!garage&&route===2);u.full.value=Number(quality>=2);
-    u.exposure.value=garage?1.15:[1.06,1.12,1.19,1.08][route];
-    u.grade.value.set(...[[1.04,1.01,.99],[1.04,1,.96],[1,.99,1.035],[.99,1.02,1.08]][garage?0:route]);
+    u.exposure.value=garage?1.15:[1.06,1.12,1.19,1.08,1.04][route];
+    u.grade.value.set(...[[1.04,1.01,.99],[1.04,1,.96],[1,.99,1.035],[.99,1.02,1.08],[1.035,1.01,.975]][garage?0:route]);
     draw(color,null);
   };
 }

@@ -129,7 +129,8 @@ const gaugeStyles=[
   {accent:"#ff5545",name:"GT3 RS",segments:false},
   {accent:"#ff932f",name:"P1",segments:true},
   {accent:"#5dceff",name:"R8",segments:true},
-  {accent:"#ffb24a",name:"RX-7",segments:false}
+  {accent:"#ffb24a",name:"RX-7",segments:false},
+  {accent:"#43ebca",name:"AMG",segments:true}
 ];
 function gaugeArc(ctx,r,a,b,color,width){
   ctx.beginPath();ctx.arc(0,0,r,a,b);ctx.strokeStyle=color;ctx.lineWidth=width;ctx.stroke();
@@ -364,7 +365,7 @@ function hud(){
   const ko=mode==="knockout",drift=mode==="drift",solo=modes[mode].solo;
   const remaining=(ko?session.cut:90)-session.elapsed;
   const timer=ko||drift?Math.max(0,remaining):mode==="open"?car.time:session.elapsed;
-  const sub=ko?"下次淘汰":drift?"剩余时间":mode==="circuit"?"第 "+Math.min(3,car.lap)+" / 3 圈":mode==="trial"?"单圈计时":"LAP "+car.lap;
+  const sub=mode==="drag"?"直线加速":ko?"下次淘汰":drift?"剩余时间":mode==="circuit"?"第 "+Math.min(3,car.lap)+" / 3 圈":mode==="trial"?"单圈计时":"LAP "+car.lap;
   const personal=mode==="open"?format(best):drift?eventBest+" 分":ko?(eventBest?"第 "+eventBest+" 名":"—"):format(eventBest);
   const fade=g.createLinearGradient(0,0,310,0);
   fade.addColorStop(0,"#051120ec");fade.addColorStop(.69,"#071320cf");fade.addColorStop(1,"#07132000");
@@ -379,9 +380,40 @@ function hud(){
   label("最佳    "+personal,23,110,14,"#c1d8e5","left","monospace");
   poly(accent,0,132,79,132,70,165,0,165);
   poly(dark,84,132,208,132,199,165,75,165);
+  if(mode==="drag"){
+    label("P"+rank+" / 2",14,155,17);
+    label("剩 "+Math.ceil(Math.max(0,dragEnd-car.s))+" m",93,154,16);
+    const cx=w/2,y=w<820?138:30;
+    const ready=!session.staged,lights=Math.ceil(session.countdown);
+    if(lights||timer<.8){
+      const cy=h*.37;
+      box("#07131df0",cx-122,cy-48,244,96);
+      for(let i=0;i<3;i++){
+        g.fillStyle=!lights?"#46ff9c":!ready&&i<=3-lights?"#ff432e":"#354655";
+        g.beginPath();g.arc(cx+(i-1)*48,cy-20,14,0,7);g.fill();
+      }
+      label(ready?(touch?"按住油门准备":"按住 W 或 ↑ 准备"):lights?"保持油门  ·  "+lights:"出发！",cx,cy+26,20,"white","center");
+    }else{
+      const x=w-208;
+      box(dark,x,24,202,79);
+      const rival=bots[0];
+      for(const [i,b] of [car,rival].entries()){
+        const line=54+i*31;
+        label(i?"对手":"自己",x+10,line,14);
+        box("#415162",x+54,line-9,134,6);
+        box(i?"#70d4ff":accent,x+54,line-9,134*clamp((b.s-dragStart)/dragLength,0,1),6);
+      }
+      if(car.zero100||timer>=25){
+        const text=timer>=25?"倒计时  "+Math.ceil(30-timer)+" s":"零百  "+car.zero100.toFixed(3)+" s";
+        box(dark,cx-86,y,172,35);label(text,cx,y+23,16,"#86ffce","center");
+      }
+    }
+    if(viewMode!==cockpitView)speedDial(w,h);
+    g.restore();return;
+  }
   label(solo?(drift?"漂移":"计时"):"P"+rank+" / "+(ko?bots.length+1:4),14,155,17);
   label(mode==="trial"?Math.floor(car.s/track.n*100)+"% 完成":"漂移   "+Math.floor(car.score),93,154,15,Math.abs(car.slip)>.14?accent:"white");  g.save();g.translate(w-115,102);g.scale(.28,-.28);
-  const mapScale=route===2?.43:1,center=route===2?-33:210;
+  const mapScale=route===2?.43:route===4?.5:1,center=route===2?-33:route===4?25:210;
   if(mapTrack!==track){
     mapTrack=track;mapPath=new Path2D();
     for(let i=0;i<track.n;i+=5){
@@ -478,7 +510,7 @@ function draw(demo=null){
   }
   if(demo)return;
   if(windshield.wet&&!windshield.composited)g.drawImage(windshield.layer,0,0,W,H);
-  if(!garage&&!inMenu&&!session.done)hud();
+  if(!garage&&!inMenu&&!session.done&&!(playback&&(playback.tv||viewMode===heliView)))hud();
 }
 
 

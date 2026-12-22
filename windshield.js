@@ -29,7 +29,15 @@ function createWindshield(){
     pen.putImageData(data,0,0);
     return sprite;
   });
-  const drops=[],pivots=[88,379],grid=new Int32Array(64*28);
+  const drops=[],grid=new Int32Array(64*28);
+  // Glass bounds, pivot height and blade length share the same camera units.
+  const layouts=[
+    [-340,62,305,227,[79,345]],[-299,134,311,178,[50,298]],
+    [-346,45,329,261,[49,318]],[-308,114,318,198,[58,303]],
+    [-299,134,305,171,[52,302]],[-346,45,346,265,[52,322]],
+    [-346,45,318,255,[50,320]]
+  ];
+  let layout,arms;
   let encoded=false;
   let mode=0,phase=0,wait=0,budget=0,lastCar,lastTime=0,wet=false,dirty=false;
   function toggle(){
@@ -39,26 +47,60 @@ function createWindshield(){
     button.setAttribute("aria-pressed",String(mode!==0));
   }
   button.onclick=()=>{toggle();button.blur()};
-  function angle(p){return .055+1.82*(1-Math.cos(p*2*Math.PI))/2}
-  function swept(x,y,lo,hi){
-    for(const pivot of pivots){
-      const dx=pivot-x,dy=321-y,r2=dx*dx+dy*dy;
-      if(r2<35*35||r2>281*281)continue;
-      const a=Math.atan2(dy,dx);
-      if(a>=lo-.036&&a<=hi+.036)return true;
+  // The linkage slows at both dead centres. The return stroke is shorter.
+  function angle(arm,p){
+    const t=p<.54?p/.54:(1-p)/.46;
+    const u=(1-Math.cos(Math.PI*t))*.5;
+    return .012+arm.arc*(u+.18*u*(1-u));
+  }
+  function buildArms(){
+    const [,,base,height,pivots]=layout;
+    return pivots.map((x,i)=>{
+      const tip=Math.min(pivots[1]-pivots[0]+22,height*1.34)*(i?.94:1);
+      return {x,y:base-1,tip,heel:i?49:35,scale:(height-6)/tip,
+        arc:i?1.43:1.74,offset:i?9:6};
+    });
+  }
+  function swept(d,dt){
+    for(const arm of arms){
+      const dx=arm.x-d.x,dy=(arm.y-d.y)/arm.scale;
+      const r2=dx*dx+dy*dy-arm.offset*arm.offset;
+      if(r2<arm.heel*arm.heel||r2>arm.tip*arm.tip)continue;
+      const radius=Math.sqrt(r2);
+      // The rubber lip is offset from the pivot. Undo that offset in
+      // polar coordinates so the cleared strip follows the drawn edge.
+      const a=Math.atan2(dy,dx)-Math.atan2(arm.offset,radius);
+      const margin=(1.2+d.r*.55)/radius;
+      if(a<arm.lo-margin||a>arm.hi+margin)continue;
+      if(d.r>1.7&&arm.moving&&Math.abs(a-arm.end)<.48){
+        // Carry a thinning bead on the leading edge until reversal.
+        const edge=arm.end+arm.moving*(d.r+1)/radius;
+        const r=Math.min(arm.tip+1,radius+dt*radius*.45);
+        d.x=arm.x-r*Math.cos(edge)+arm.offset*Math.sin(edge);
+        d.y=arm.y-arm.scale*(r*Math.sin(edge)+arm.offset*Math.cos(edge));
+        d.r*=Math.exp(-dt*3.5);d.vx=d.vy=0;
+        return false;
+      }
+      return true;
     }
     return false;
   }
+  let strokeTime=1.04;
   function step(dt){
     const rain=weather.rain;
     const old=phase;
     wait=Math.max(0,wait-dt);
     if(phase>0||(mode&&wait===0)){
-      phase=Math.min(1,phase+dt/.91);
-      if(phase===1){phase=0;wait=mode===1?1.38:0}
+      if(!phase)strokeTime=mode===1?1.22:1.04;
+      phase=Math.min(1,phase+dt/strokeTime);
+      if(phase===1){phase=0;wait=mode===1?2.6-1.22*rain:0}
     }
-    const lo=Math.min(angle(old),angle(phase));
-    const hi=old<.5&&phase>=.5?angle(.5):Math.max(angle(old),angle(phase));
+    for(const arm of arms){
+      const start=angle(arm,old),end=angle(arm,phase);
+      arm.lo=Math.min(start,end);
+      arm.hi=old<.54&&phase>=.54?angle(arm,.54):Math.max(start,end);
+      arm.end=end;arm.moving=Math.sign(end-start);
+    }
     const speed=Math.min(1.5,car.v/55),wind=speed*speed;
     const cap=quality===0?560:1250;
     budget+=dt*rain*(116+speed*162)*(quality===0?.6:1);
@@ -80,7 +122,7 @@ function createWindshield(){
       d.vy+=(free*(22+3*d.r-wind*117)-d.vy)*response;
       d.x+=d.vx*dt;d.y+=d.vy*dt;
       if(d.age>d.life||d.y<0||d.y>330||d.x< -350||d.x>510||
-          (old!==phase&&swept(d.x,d.y,lo,hi))){
+          (old!==phase&&swept(d,dt))){
         drops[i]=drops[drops.length-1];drops.pop();
       }
     }
@@ -109,11 +151,12 @@ function createWindshield(){
     if(layer.width!==w||layer.height!==h){layer.width=w;layer.height=h}
     ctx.clearRect(0,0,w,h);
     ctx.save();ctx.translate(w/2,0);ctx.scale(h/540,h/540);
-    const [left,top,base]=!world?[-310,36,350]:[[-340,62,305],[-299,131,305],[-346,45,314],[-308,114,310]][fleet[selected].cockpit??selected];
+    const [left,top,base]=layout;
     ctx.beginPath();ctx.moveTo(left,top+35);ctx.quadraticCurveTo(left+60,top-12,175,top-13);
     ctx.lineTo(500,top-17);
     if(world&&selected===0){ctx.lineTo(320,99);ctx.lineTo(287,121);ctx.lineTo(295,204);ctx.lineTo(361,234);ctx.lineTo(500,234)}
-    ctx.lineTo(500,base);ctx.lineTo(70,base);ctx.quadraticCurveTo(-50,base-13,-190,base+5);
+    const lowerLeft=world&&selected!==0?(top>100?-94:-145):-190;
+    ctx.lineTo(500,base);ctx.lineTo(70,base);ctx.quadraticCurveTo(-50,base-3,lowerLeft,base);
     ctx.closePath();ctx.clip();
     for(const d of drops){
       const r=d.r*Math.min(1,.58+d.age*3,d.life-d.age+.01);
@@ -127,18 +170,40 @@ function createWindshield(){
       ctx.globalAlpha=1;
       ctx.drawImage(sprite,d.x-r,d.y-r,2*r,2*r*(1.05+.09*d.drift));
     }
-    if(phase>0){
-      for(const x of pivots){
-        ctx.save();ctx.translate(x,321);ctx.rotate(angle(phase));
-        ctx.lineCap="round";
-        for(const [color,width] of [["#050910",8],["#39424c",4],["#151a22",2]]){
-          ctx.strokeStyle=color;ctx.lineWidth=width;ctx.beginPath();
-          ctx.moveTo(0,0);ctx.lineTo(-68,9);ctx.lineTo(-154,0);ctx.stroke();
-          ctx.beginPath();ctx.moveTo(-38,0);ctx.quadraticCurveTo(-155,-4,-278,0);ctx.stroke();
-        }
-        ctx.restore();
+    for(const arm of arms)drawArm(arm);
+    ctx.restore();
+  }
+  function drawArm(arm){
+    const {x,y,scale,heel,tip,offset}=arm;
+    const mid=(heel+tip)/2;
+    ctx.save();ctx.translate(x,y);ctx.scale(1,scale);ctx.rotate(angle(arm,phase));
+    ctx.lineJoin=ctx.lineCap="round";
+    function line(color,width,...points){
+      ctx.beginPath();ctx.moveTo(points[0],points[1]);
+      for(let i=2;i<points.length;i+=2)ctx.lineTo(points[i],points[i+1]);
+      ctx.strokeStyle=color;ctx.lineWidth=width;ctx.stroke();
+    }
+    function pin(px,py,r){
+      for(const [size,color] of [[r,"#080b10"],[r*.61,"#454c56"],[r*.39,"#171b20"]]){
+        ctx.beginPath();ctx.arc(px,py,size,0,Math.PI*2);ctx.fillStyle=color;ctx.fill();
       }
     }
+    // Rubber contact line and tapered spring-steel spine.
+    const lip=-offset;
+    line("#080a0d",2.4,-heel,lip,-tip,lip);
+    ctx.beginPath();ctx.moveTo(-heel,lip);
+    ctx.quadraticCurveTo(-mid,lip-11,-tip,lip);
+    ctx.lineTo(-tip,lip+1.2);ctx.quadraticCurveTo(-mid,lip-3,-heel,lip+1.2);
+    ctx.fillStyle="#171c22";ctx.fill();
+    ctx.beginPath();ctx.moveTo(-heel,lip-.4);ctx.quadraticCurveTo(-mid,lip-11,-tip,lip-.4);
+    ctx.strokeStyle="#515964";ctx.lineWidth=.9;ctx.stroke();
+    const bend=mid*.58;
+    line("#080b0e",5,0,0,-bend,4,-mid,lip-2);
+    line("#353c45",2.5,0,-.7,-bend,3.3,-mid,lip-2.7);
+    line("#12161b",8,0,0,-mid*.32,2);
+    line("#545b62",1.3,0,-3,-mid*.32,-1);
+    line("#0b1015",7,-mid+9,lip-2,-mid-9,lip-2);
+    pin(-mid,lip-2,3.1);pin(0,0,6);
     ctx.restore();
   }
   function update(now){
@@ -152,11 +217,14 @@ function createWindshield(){
     if(button.hidden===wet)button.hidden=!wet;
     dirty=false;
     if(!wet)return;
+    const next=world?layouts[selected]:fallback;
+    if(next!==layout){layout=next;arms=buildArms()}
     if(dt>0)step(dt);
     const useNormals=!!world&&quality!==0&&windshield.supported;
     if(!paused||encoded!==useNormals||layer.height===150||layer.width!==Math.round(layer.height*W/H)){
       encoded=useNormals;paint();dirty=true;
     }
   }
+  const fallback=[-310,36,350,278,[40,314]];
   return {layer,toggle,update,get wet(){return wet},get dirty(){return dirty},composited:false};
 }

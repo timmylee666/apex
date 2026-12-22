@@ -23,7 +23,7 @@ for(const distant of [false,true])for(const [i,f] of fleet.entries()){
 }
 
 
-const models=vm.runInNewContext(fs.readFileSync("exteriors-data.js","utf8")+fs.readFileSync("r8-rx7-data.js","utf8")+";exteriorModels");
+const models=vm.runInNewContext(fs.readFileSync("exteriors-data.js","utf8")+fs.readFileSync("r8-rx7-data.js","utf8")+fs.readFileSync("amg-data.js","utf8")+";exteriorModels");
 assert.equal(models.length,fleet.length-1);
 const build=vm.runInNewContext(fs.readFileSync('italia.js','utf8')+fs.readFileSync("exteriors.js","utf8")+";buildExterior",{atob,exteriorModels:models});
 for(let id=1;id<fleet.length;id++){

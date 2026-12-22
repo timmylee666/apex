@@ -24,6 +24,15 @@ function reflections(T,renderer,scene,cam,terrain){
             float coarse=mix(.84,1.13,smoothstep(.014,.15,patches));
             outgoingLight*=coarse*(1.-.135*rubber)*clamp(.83+2.4*aggregate,.80,1.36);
             outgoingLight*=1.-.22*smoothstep(5.95,6.55,lanes);
+            #ifdef BEIJING_ROAD
+              float offsetBJ=abs(mod(vMapUv.x*8.+2.2,4.4)-2.2);
+              float tyreBJ=1.-smoothstep(.08,.55,abs(offsetBJ-.83)+.14*aggregate);
+              float wearBJ=smoothstep(.025,.22,patches);
+              float seamBJ=abs(fract(vMapUv.y*.29)-.5);
+              float fadedBJ=1.-smoothstep(.0009,.0018+fwidth(seamBJ),seamBJ);
+              outgoingLight*=1.-tyreBJ*(.055+.14*wearBJ)-.13*fadedBJ;
+              outgoingLight*=mix(vec3(.79,.83,.88),vec3(1.),smoothstep(.0,.67,wearBJ));
+            #endif
           #endif
           if(snowCover>.0){
             float grain=texture2D(map,vMapUv*.45).r;

@@ -66,7 +66,8 @@ const routes=[
   {name:"松岭环道",tag:"松林 · 综合弯道",surface:1,path:circuit([[0,0],[0,115],[96,225],[290,250],[385,160],[330,25],[425,-125],[355,-230],[210,-205],[152,-85],[60,-160],[0,-105]])},
   {name:"赤岩峡谷",tag:"荒漠 · 高速长直道",surface:.98,path:circuit([[0,0],[0,190],[65,244],[354,234],[430,152],[339,79],[198,44],[178,-39],[401,-102],[385,-201],[82,-225],[0,-165]])},
   {name:"上海夜赛",tag:"外滩 · 陆家嘴双桥环线",surface:1.03,path:circuit([[-480,110],[-392,124],[-303,140],[-226,161],[-150,199],[-118,247],[-57,301],[21,362],[72,353],[127,307],[209,339],[289,356],[369,344],[399,301],[415,244],[454,188],[458,143],[403,105],[330,72],[260,45],[215,25],[190,-9],[162,-33],[111,-48],[9,-61],[-50,-68],[-105,-30],[-158,6],[-205,-1],[-222,-42],[-186,-94],[-110,-152],[-42,-211],[5,-277],[-14,-325],[-102,-361],[-198,-363],[-264,-318],[-336,-242],[-414,-163],[-477,-98],[-509,-36],[-520,43]])},
-  {name:"冰湖雪径",tag:"雪原 · 低抓地发卡弯",surface:.77,path:circuit([[0,0],[0,118],[70,199],[157,139],[260,222],[406,182],[391,106],[257,31],[360,-41],[424,-158],[323,-223],[225,-145],[224,-43],[130,-32],[75,-171],[0,-123]])}
+  {name:"冰湖雪径",tag:"雪原 · 低抓地发卡弯",surface:.77,path:circuit([[0,0],[0,118],[70,199],[157,139],[260,222],[406,182],[391,106],[257,31],[360,-41],[424,-158],[323,-223],[225,-145],[224,-43],[130,-32],[75,-171],[0,-123]])},
+  {name:"北京长安街",tag:"天安门 · 国贸环线",surface:1.01,path:circuit([[-272,130],[-130,130],[45,130],[225,130],[341,130],[420,100],[459,34],[449,-47],[384,-97],[285,-101],[223,-160],[132,-189],[34,-154],[-32,-85],[-104,-90],[-185,-169],[-286,-157],[-354,-97],[-404,-24],[-399,64],[-353,116]])}
 ];
 const fleet=[
   {brand:"Ferrari",name:"458 Spider",style:"均衡灵活，容易起漂",paint:"#e20812",engine:8.8,brake:13,grip:12,recovery:4,drag:.00155,wheelbase:2.7,steering:4,driftTurn:1.8,slipGain:.68},
@@ -74,7 +75,8 @@ const fleet=[
   {brand:"Porsche",name:"911 GT3 RS",style:"转向敏捷，制动与抓地出色",paint:"#e4e6eb",engine:9.4,brake:17,grip:16,recovery:5,drag:.00185,wheelbase:2.46,steering:5.7,driftTurn:1.66,slipGain:.58},
   {brand:"McLaren",name:"P1",style:"极速高，甩尾幅度大",paint:"#ff780c",engine:11,brake:15,grip:12.5,recovery:3,drag:.00128,wheelbase:2.67,steering:4.7,driftTurn:1.98,slipGain:.78},
   {brand:"Audi",name:"R8 V10",style:"出弯牵引强，高速转向稳定",paint:"#1462dc",engine:10.2,brake:16,grip:15,recovery:6,drag:.00149,wheelbase:2.63,steering:3.9,driftTurn:1.59,slipGain:.53,cockpit:1},
-  {brand:"Mazda",name:"RX-7",style:"短轴灵活，适合连续漂移",paint:"#ffbf14",engine:8.2,brake:12.5,grip:11,recovery:3.5,drag:.00176,wheelbase:2.45,steering:5.1,driftTurn:2.08,slipGain:.85,cockpit:2}
+  {brand:"Mazda",name:"RX-7",style:"短轴灵活，适合连续漂移",paint:"#ffbf14",engine:8.2,brake:12.5,grip:11,recovery:3.5,drag:.00176,wheelbase:2.45,steering:5.1,driftTurn:2.08,slipGain:.85,cockpit:2},
+  {brand:"Mercedes-AMG",name:"C 63 S Coupé",style:"双涡轮 V8 后驱，低扭充沛，适合长弯漂移",paint:"#a4abb4",engine:9.9,brake:15.5,grip:13.6,recovery:4.3,drag:.00159,wheelbase:2.847,steering:3.7,driftTurn:1.93,slipGain:.74,cockpit:2}
 ];
 let track=routes[0].path;
 // Conditions are interpolated on the physics clock, independently of rendering.
@@ -111,7 +113,8 @@ const hazards=[
   {s:390,length:2,side:1,name:"倒树拦路",impact:"撞上树干",kind:"tree"},
   {s:440,length:12,side:-1,name:"峡谷落石",impact:"撞上落石",kind:"rock"},
   null,
-  {s:1020,length:20,side:1,name:"雪崩来袭",impact:"陷入积雪",kind:"snow"}
+  {s:1020,length:20,side:1,name:"雪崩来袭",impact:"陷入积雪",kind:"snow"},
+  null
 ];
 let hazard=hazards[0];
 function selectTrack(i){
@@ -241,13 +244,13 @@ function flyBridge(b,dt,spec){
   }
 }
 // Frenet coordinates. Distances in metres, angles in radians, time in seconds.
-function step(car,key,dt){
+function step(car,key,dt,spec=config){
   if(car.bridgeTimer>0)car.bridgeTimer-=dt;
   if(car.flight){
     car.time+=dt;flyBridge(car,dt,config);return false;
   }
   const oldSpeed=car.v;
-  const c=config,p=track.get(Math.floor(car.s));
+  const c=spec,p=track.get(Math.floor(car.s));
   car.off=Math.abs(car.x)>c.width/2;
   const target=Number(!!key.d)-Number(!!key.a);
 
@@ -461,7 +464,9 @@ function race(player,bots,dt){
     let lane=b.passing?b.passLane:b.targetLane;
     // Keep lateral clearance as the player turns across a passing line.
     const ahead=gap(b,player),side=b.x-player.x;
-    if(ahead>-6&&ahead<12&&Math.abs(side)>1.2&&Math.abs(side)<3.1){
+    // Start moving aside before a high-speed overtake on the avenue.
+    const fastPass=track===routes[4].path&&b.v-player.v>12;
+    if(ahead>-6&&ahead<(fastPass?(b.v-player.v)*1.3:12)&&Math.abs(side)>(fastPass?.5:1.2)&&Math.abs(side)<3.1){
       lane=player.x+Math.sign(side)*Math.max(3.1,Math.sign(side)*(lane-player.x));
     }
     // Clear the nearest side of a stopped car even if a queued rival
@@ -551,8 +556,54 @@ if(typeof module!=="undefined")Object.assign(module.exports,{grid,race,config,ro
 
 
 
+// Quarter-mile sprint on the level Chang'an Avenue straight.
+const dragStart=112,dragLength=402.336,dragEnd=dragStart+dragLength;
+function stageSprint(event,player,bots,level){
+  const rival=bots[0];
+  bots.length=1;
+  player.s=rival.s=dragStart;
+  player.x=-3.25;rival.x=3.25;
+  event.countdown=3;event.staged=false;
+  event.reaction=[.68,.39,.21,.12][level];
+  event.boostAt=[Infinity,3.4,1.65,.55][level];
+  event.opponent={...config,...rival.spec,engine:rival.spec.engine*[.81,.93,.98,1][level]};
+}
+function sprintTick(event,player,rival,input,dt){
+  if(event.done)return;
+  if(!event.staged){
+    if(!input.w&&!input.shift)return;
+    event.staged=true;
+  }
+  if(event.countdown>0){
+    event.countdown-=dt;
+    if(event.countdown<1e-7)event.countdown=0;
+    return;
+  }
+  const t=event.elapsed;
+  const run=(b,controls,spec)=>{
+    const v=b.v,s=b.s,x=b.x;
+    step(b,controls,dt,spec);
+    // Both lanes cover the same distance, independent of spline rounding.
+    b.angle=0;b.x=x;b.s=s+b.v*dt;
+    if(!b.zero100&&v<100/3.6&&b.v>=100/3.6)b.zero100=t+dt*(100/3.6-v)/(b.v-v);
+    if(!b.finishTime&&b.s>=dragEnd){
+      const f=(dragEnd-s)/(b.s-s);
+      b.finishTime=t+dt*f;b.trap=(v+(b.v-v)*f)*3.6;
+    }
+  };
+  run(player,{w:input.w,s:input.s,shift:input.shift},config);
+  run(rival,rival.finishTime?{s:true}:{w:t>=event.reaction,shift:t>=event.boostAt},event.opponent);
+  event.elapsed=player.finishTime??(t+dt);
+  if(player.finishTime||event.elapsed>=30){
+    event.done=true;
+    event.dnf=!player.finishTime;
+    event.place=event.dnf||rival.finishTime<player.finishTime?2:1;
+    if(!event.dnf)player.s=dragEnd;
+  }
+}
 const modes={
   open:{name:"自由竞速",hint:"四车同场，不限圈数，刷新最佳单圈。"},
+  drag:{name:"直线加速赛",hint:"长安街 · 402 米双车对决。按住油门开始倒计时，绿灯起跑，自动保持车道。30 秒内冲线。"},
   circuit:{name:"三圈竞速",hint:"四车跑满三圈，按冲线顺序排名。"},
   knockout:{name:"末位淘汰",hint:"每 45 秒淘汰最后一名，留到最后获胜。"},
   trial:{name:"单圈计时",solo:true,hint:"独自跑完一圈，挑战个人最快纪录。"},

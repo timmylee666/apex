@@ -87,7 +87,7 @@ function vehicleRig(T,model,id,art,contact,distant){
     m.position.set(x,y,z);m.scale.set(a,b,c);parent.add(m);return m;
   }
   const neck=new T.Group();seat.add(neck);
-  neck.position.set(0,[.994,.912,.995,.95,.912,.995][id],.094);
+  neck.position.set(0,[.994,.912,.995,.95,.912,.995,.995][id],.094);
   oval(neck,helmet,0,0,0,.128,.144,.155);
   oval(neck,cloth,0,.009,-.032,.132,.073,.148);
   oval(neck,visor,0,.013,-.045,.128,.055,.141);
@@ -130,7 +130,7 @@ function vehicleRig(T,model,id,art,contact,distant){
   }
   const lamps=[];
   // Lens centres measured in the local space of each shell.
-  const [spacing,level,nose]=model.frontOptic=[[.676,.608,-1.858],[.711,.537,-1.892],[.677,.675,-1.773],[.693,.557,-1.902],[.652,.578,-1.885],[.604,.628,-1.841]][id];
+  const [spacing,level,nose]=model.frontOptic=[[.676,.608,-1.858],[.711,.537,-1.892],[.677,.675,-1.773],[.693,.557,-1.902],[.652,.578,-1.885],[.604,.628,-1.841],[.686,.655,-2.135]][id];
   const flare=document.createElement("canvas");flare.width=flare.height=128;
   const ctx=flare.getContext("2d"),falloff=ctx.createRadialGradient(64,64,0,64,64,64);
   for(const [r,a] of [[0,1],[.09,.85],[.23,.27],[.55,.074],[1,0]])falloff.addColorStop(r,"rgba(201,226,255,"+a+")");
@@ -156,12 +156,13 @@ function vehicleRig(T,model,id,art,contact,distant){
   }
   const base=fleet[id].wheelbase;
   model.driverEye=new T.Object3D();
-  model.driverEye.position.set(0,[1.045,.993,1.07,1.026,.993,1.07][id],-.035);
+  model.driverEye.position.set(0,[1.045,.993,1.07,1.026,.993,1.07,1.07][id],-.035);
   model.driverEye.rotation.x=-.087;
   seat.add(model.driverEye);
   const instrument=distant||model.exteriorOnly?null:instrumentCluster(T,body,id,origin);
   const exterior=model.exteriorOnly?buildExterior(T,id,paint,model.lights):null;
   if(exterior){
+    model.shell=exterior.shell;
     root.add(exterior.root);
     // Keep the original light sprites animated when the cockpit mesh is hidden.
     const lightRig=new T.Group();

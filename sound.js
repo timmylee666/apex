@@ -6,7 +6,8 @@ const voices=[
   {label:"水平对置六缸",cyl:6,idle:880,limit:9050,gears:[17,25,34,44,55,67,82],body:[.44,.33,1,.26,.18,.67,.18,.09,.27],bite:2450,pipe:520,pop:.24},
   {label:"双涡轮 V8",cyl:8,idle:965,limit:8450,gears:[21,32,44,56,70,84,101],body:[.52,.79,.21,1,.31,.38,.13,.19],bite:1720,pipe:380,pop:.39},
   {label:"自然吸气 V10",cyl:10,idle:930,limit:8700,gears:[20,31,43,55,67,80,94],body:[.18,.32,.14,.28,1,.24,.13,.38,.21,.71],bite:3580,pipe:920,pop:.42},
-  {label:"双转子涡轮",cyl:4,idle:975,limit:8100,gears:[16,26,38,51,66],body:[.17,.32,.15,1,.21,.38,.13,.72,.11,.28,.09,.42],bite:2850,pipe:610,pop:.58}
+  {label:"双转子涡轮",cyl:4,idle:975,limit:8100,gears:[16,26,38,51,66],body:[.17,.32,.15,1,.21,.38,.13,.72,.11,.28,.09,.42],bite:2850,pipe:610,pop:.58},
+  {label:"AMG 低沉双涡轮 V8",cyl:8,idle:815,limit:7200,gears:[17,27,39,51,63,77,91],body:[.85,.68,.31,1,.43,.26,.16,.28],bite:1450,pipe:315,pop:.48}
 ];
 
 // The dashboard and engine share the same shift points, including downshift hysteresis.
@@ -175,7 +176,7 @@ function createSound(ctx){
       if(player&&lifting&&!reset){
         crack(v,1,.035);
         if(id===1||id===0)crack(v,.52,.138);
-        if(id===3||id===5)event(motors,"noise",3450,0,.34,.47,.1);
+        if(id===3||id===5||id===6)event(motors,"noise",3450,0,.34,.47,.1);
       }
       lastLoad=load;
       const target=preview??revsFor(v,speed,gear,load,player?car.slip:0);
@@ -312,7 +313,7 @@ function createSound(ctx){
     jetLeft(leftJet*.16);jetRight(rightJet*.16);
     rivalLeft(leftSkid*dryVolume);
     rivalRight(rightSkid*dryVolume);
-    turbo(selected===3||selected===5?load*fraction*.23:0,1500+fraction*2650);
+    turbo(selected===3||selected===5||selected===6?load*fraction*.23:0,1500+fraction*2650);
     const edge=Math.abs(car.x)-config.width/2;
     const slide=racing?clamp(Math.max(Math.abs(car.slip)*1.48,keys[" "]?.58:0,keys.s?.17:0),0,1)*Math.min(1,v/12):0;
     driftSound(t,v,racing,reset);
