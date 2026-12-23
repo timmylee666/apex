@@ -9,9 +9,10 @@ function resize(){
     const style=getComputedStyle(document.documentElement);
     const inset=side=>parseFloat(style.getPropertyValue("--"+side))||0;
     hudLeft=inset("left");hudRight=inset("right");hudTop=inset("top")+50;
-    hudBottom=inset("bottom")+Math.ceil(clamp(Math.min(W,H)*.14,54,76))+12;
+    const unit=Math.min(W,H);
+    hudBottom=inset("bottom")+Math.ceil(clamp(unit*.16,56,80)+clamp(unit*.12,44,60)+clamp(W*.011,6,12))+16;
   }
-  const r=Math.min(devicePixelRatio,2);
+  const r=Math.min(devicePixelRatio,touch?1.5:2);
   canvas.width=W*r;canvas.height=H*r;g.setTransform(r,0,0,r,0,0);
   U=Math.min(W/1080,H/680);F=Math.min(W*.86,H*1.34);Y=H*.385;
 }
@@ -328,6 +329,17 @@ function format(t){
   return [Math.floor(ms/60000),Math.floor(ms/1000)%60].map(n=>String(n).padStart(2,"0")).join(":")+"."+String(ms%1000).padStart(3,"0");
 }
 function speedDial(w,h){
+  if(touch&&H<420){
+    const scale=(W-hudLeft-hudRight)/w;
+    g.save();g.translate(w,h);g.scale(.65/scale,.65/scale);
+    const x=-165,y=-61;
+    box("#071628e8",x,y,146,54);
+    box("#ff743b",x,y,4,54);
+    label(String(Math.round(car.v*3.6)),x+73,y+38,35,"white","right");
+    label("km/h",x+84,y+35,17,"#c7deef");
+    g.restore();
+    return;
+  }
   g.save();g.translate(w-109,h-103);
   const shade=g.createRadialGradient(0,0,75,0,0,101);
   shade.addColorStop(0,"#01050ace");shade.addColorStop(1,"#01050a00");
@@ -462,10 +474,7 @@ function hud(){
     box(dark,0,258,210,36);
     label(session.rewardText,14,282,16,"#ffb17a");
   }
-  if(!touch&&!session.elapsed){
-    box(dark,0,h-65,422,40);
-    label("W 油门   S 刹车   A D 转向   空格 漂移   R 重开   ESC 暂停",22,h-40,14);
-  }  if(car.hit||car.off||(!session.elapsed&&w>810)||session.noticeUntil>session.elapsed||ko&&remaining<6||mode==="open"&&car.last&&car.time<4){
+  if(car.hit||car.off||(!session.elapsed&&w>810)||session.noticeUntil>session.elapsed||ko&&remaining<6||mode==="open"&&car.last&&car.time<4){
     const msg=car.hit?"碰撞减速":car.off?"驶离赛道":session.noticeUntil>session.elapsed?session.notice:ko&&remaining<6?(rank>bots.length?"末位危险 · ":"淘汰倒计时 ")+Math.ceil(remaining):car.last?"上一圈  "+format(car.last):touch?"按住油门起步":"按 W 或 ↑ 起步";
     const y=touch&&w<810?262:32;
     box(dark,w/2-105,y,210,42);label(msg,w/2,y+27,17,"white","center");

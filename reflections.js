@@ -2,7 +2,7 @@
 function reflections(T,renderer,scene,cam,terrain){
   const mirror=new T.PerspectiveCamera(),water=new T.WebGLRenderTarget(640,360);
   const mirrorVP=new T.Matrix4(),wet={value:0},snowCover={value:0};
-  const probeTarget=new T.WebGLCubeRenderTarget(256,{type:renderer.extensions.has("EXT_color_buffer_float")?T.HalfFloatType:T.UnsignedByteType});
+  const probeTarget=new T.WebGLCubeRenderTarget(touch?128:256,{type:renderer.extensions.has("EXT_color_buffer_float")?T.HalfFloatType:T.UnsignedByteType});
   const probe=new T.CubeCamera(.1,850,probeTarget);
   let last=-2,revision=-1,location=new T.Vector3(0,-100,0);
   function pavement(zone){
@@ -114,11 +114,11 @@ function reflections(T,renderer,scene,cam,terrain){
     }
     return mat;
   }
-  function update(group,allCars,root,hide){
+  function update(group,allCars,root,hide,lightMode=false){
     const moved=location.distanceToSquared(root.position);
     const zone=garage?-1:route*1000+Math.round(5*weather.fog)*100+Math.round(5*weather.rain)*10+Math.round(5*weather.snow);
     snowCover.value=garage?0:weather.snow;
-    const snap=zone!==last||revision!==terrain.revision||moved>(quality>=2?18:54)**2;
+    const snap=zone!==last||revision!==terrain.revision||(!lightMode&&moved>(quality>=2?18:54)**2);
     const reflect=(garage||route===2||weather.rain>.03)&&quality>0;
     wet.value=0;
     if(!snap&&!reflect)return;

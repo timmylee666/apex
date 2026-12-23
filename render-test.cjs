@@ -1,9 +1,20 @@
 "use strict";
 const assert=require("node:assert/strict");
 const fs=require("node:fs"),vm=require("node:vm"),T=require("./three.min.js");
-const {renderRatio,updateVisibleScene}=vm.runInNewContext(
-  fs.readFileSync("world.js","utf8")+";({renderRatio,updateVisibleScene})"
+const {renderRatio,updateVisibleScene,mobileRivalGeometry}=vm.runInNewContext(
+  fs.readFileSync("world.js","utf8")+";({renderRatio,updateVisibleScene,mobileRivalGeometry})"
 );
+const rim=new T.SphereGeometry(.32,160,96),original=rim.index.array.slice();
+const compact=mobileRivalGeometry(T,rim);
+assert(compact.index.count>0&&compact.index.count<original.length*.7);
+assert.deepEqual(rim.index.array,original);
+assert.equal(compact.attributes.position,rim.attributes.position);
+for(let i=0;i<compact.index.count;i+=3){
+  const [a,b,c]=compact.index.array.subarray(i,i+3);
+  assert(a!==b&&b!==c&&a!==c&&Math.max(a,b,c)<rim.attributes.position.count);
+}
+const small=new T.BoxGeometry();
+assert.equal(mobileRivalGeometry(T,small),small);
 for(const [w,h] of [[390,844],[1280,720],[1920,1080],[2560,1440],[3840,2160]]){
   for(const dpr of [1,1.5,2,3])for(const studio of [false,true]){
     const high=renderRatio(2,dpr,w,h,studio),ultra=renderRatio(3,dpr,w,h,studio);

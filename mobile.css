@@ -25,17 +25,59 @@ button>*{pointer-events:none}
 main,section,#results>div{overscroll-behavior:contain}
 /* Set this on each scroll container so double-tap zoom is disabled there too. */
 :root,body,main,section,dialog,#results>div,main button,section button{touch-action:manipulation}
+nav{display:flex;gap:6px;align-items:flex-end;pointer-events:none}
+nav div{display:flex;gap:6px}
+nav button{pointer-events:auto}
+#controls button,#controls #escape{border-radius:9px;background:#081827df;border:1px solid #b6d9ff44;font:600 13px "Microsoft Yahei",sans-serif}
+@media not all and (any-pointer:coarse){
+  nav{width:auto;left:12px;bottom:12px;padding:5px;background:#05111f99;border:1px solid #bccfe638;border-radius:11px;transition:opacity .25s}
+  nav.driving:not(:hover):not(:focus-within){opacity:.65;background:transparent;border-color:transparent;gap:3px}
+  nav.driving:not(:hover):not(:focus-within) button{font-size:0;gap:0;padding:0}
+  nav.driving:not(:hover):not(:focus-within) div{gap:3px}
+  nav.driving:not(:hover):not(:focus-within):after{display:none}
+  #controls{right:10px;opacity:.7;transition:opacity .2s}
+  #controls:hover,#controls:focus-within{opacity:1}
+  nav button,nav [data-key="shift"]{display:flex;align-items:center;gap:6px;background:none;border:0;padding:3px 6px;color:#edf4fb;font-size:13px;border-radius:6px}
+  nav kbd,#controls button:after{display:inline-grid;place-items:center;min-width:26px;height:25px;padding:0 5px;color:#eff6ff;border:1px solid #adc7dc70;border-bottom-width:3px;border-radius:6px;background:linear-gradient(#354a60,#1c2d40);font:700 12px Arial}
+  nav [data-key="w"]{order:-1}
+  nav [data-key="s"]{order:0}
+  nav [data-key=" "]{order:1}
+  nav [data-key="shift"]{order:2;color:#8beeff}
+  nav [data-key="w"] kbd{color:#ffac82;border-color:#ff926b99}
+  nav [data-key="shift"] kbd{color:#7bf1ff;border-color:#5ed9e788}
+  nav button:hover,#controls button:hover{background:#293f54}
+  nav button.held kbd,#controls button:active:after{background:#ff632d;color:white;border-color:#ffaf85;transform:translateY(2px)}
+  nav [data-key="shift"].held kbd{background:#70ebff;color:#052335}
+  nav:after{content:"R  重开";align-self:center;color:#bed0de;font:600 12px sans-serif;padding:2px 7px 2px 12px;border-left:1px solid #ffffff38}
+  @media(max-width:850px){nav:after{display:none}}
+  #controls button,#controls #escape{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:6px 7px 6px 12px}
+  #controls button:after{content:attr(data-shortcut);min-width:23px;height:21px;font-size:11px}
+  @media(max-width:850px){nav button,nav [data-key="shift"]{flex-direction:column;font-size:11px;gap:3px;padding:2px}nav,nav div{gap:3px}}
+  @media(max-width:550px){nav button,nav [data-key="shift"]{font-size:0;gap:0;padding:0}nav{padding:4px}nav kbd{min-width:20px;padding:0 3px;font-size:10px}}
+}
 @media(any-pointer:coarse){
-  nav{display:flex;bottom:calc(var(--bottom) + 8px);padding:0 calc(var(--right) + 6px) 0 calc(var(--left) + 6px);
-    --gap:clamp(3px,1vw,10px);--key:min(82px,calc((100vw - var(--left) - var(--right) - 12px - 6 * var(--gap)) / 6))}
-  nav div{display:flex;gap:var(--gap)}
-  nav button{width:var(--key);height:clamp(54px,14vmin,76px);padding:0;font-size:clamp(14px,3.7vmin,18px);
-    background:#091b30de;border:1px solid #ffffff66;box-shadow:0 3px 12px #0004;-webkit-tap-highlight-color:transparent}
-  nav [data-key="w"]{background:#e84b19e8;border-color:#ffa16c}
-  nav button:active,nav button.held{background:#ff793a;transform:translateY(2px);border-color:white}
+  nav{--gap:clamp(6px,1.1vw,12px);--key:min(92px,20vmin,calc((100vw - var(--left) - var(--right) - 32px - 4 * var(--gap)) / 4));
+    bottom:calc(var(--bottom) + 7px);padding:0 calc(var(--right) + 7px) 0 calc(var(--left) + 7px)}
+  nav kbd,.steering span{display:none}
+  nav div{gap:var(--gap)}
+  nav button{width:var(--key);height:clamp(56px,16vmin,80px);padding:0;font-size:clamp(15px,4vmin,19px);
+    background:#07162760;border:1px solid #ffffff85;text-shadow:0 1px 4px #000,0 0 2px #000;border-radius:17px}
+  .steering button{height:clamp(64px,19vmin,92px)}
+  .steering button:before{content:"";display:block;margin:auto;width:17px;height:17px;border:solid white;border-width:0 5px 5px 0;transform:translateX(4px) rotate(135deg)}
+  .steering [data-key="d"]:before{transform:translateX(-4px) rotate(-45deg)}
+  .pedals{display:grid;grid-template-columns:repeat(2,var(--key))}
+  .pedals [data-key="w"]{grid-area:2/2;background:#d3441280;border-color:#ffb17e}
+  .pedals [data-key="s"]{grid-area:2/1;border-color:#ffa582}
+  .pedals [data-key=" "],.pedals [data-key="shift"]{height:clamp(44px,12vmin,60px);font-size:15px;border-radius:14px}
+  .pedals [data-key="shift"]{grid-area:1/2;background:#00364b70}
+  nav button.held,.pedals button.held{background:#f65b1e99;color:white;transform:translateY(2px);border-color:white;box-shadow:inset 0 0 0 2px #ffbc80aa}
+  .pedals [data-key="shift"].held{background:#007e9ca8;box-shadow:inset 0 0 0 2px #74ebff}
+  nav.sprint .pedals{display:flex}
+  nav.sprint .pedals [data-key="shift"]{height:auto;min-height:56px}
   #controls,#controls:has(#wiper:not([hidden])){top:calc(var(--top) + 5px);left:var(--left);right:var(--right);display:flex;justify-content:center;gap:5px;pointer-events:none}
   #controls button{pointer-events:auto;min-height:44px;min-width:48px;padding:5px clamp(5px,1.5vw,14px);font-size:13px}
   #controls #escape{padding:5px 8px}
+  #controls button,#controls #escape{background:#08182775;text-shadow:0 1px 3px #000}
   #controls button:active{background:#9a3918}
   #fps{bottom:calc(var(--bottom) + 90px);right:auto;left:calc(var(--left) + 12px)}
   main{padding:var(--top) var(--right) var(--bottom) var(--left)}

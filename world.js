@@ -22,8 +22,35 @@ function updateVisibleScene(scene){
   }
 }
 
+// Keep the same car, paint and rig. Only the triangle indices change on
+// mobile rivals. Never mutate the original geometry shared with the garage.
+function mobileRivalGeometry(T,source){
+  const index=source.index,p=source.attributes.position;
+  if(!index||index.count<3600||source.groups.length||!p)return source;
+  const cells=new Map(),remap=new Uint32Array(p.count);
+  for(let i=0;i<p.count;i++){
+    const x=Math.round(p.getX(i)*55),y=Math.round(p.getY(i)*55),z=Math.round(p.getZ(i)*55);
+    const key=x+2048*(y+2048*z);
+    let first=cells.get(key);
+    if(first===undefined){first=i;cells.set(key,i)}
+    remap[i]=first;
+  }
+  const src=index.array,out=new src.constructor(src.length);
+  let n=0;
+  for(let i=0;i<src.length;i+=3){
+    const a=remap[src[i]],b=remap[src[i+1]],c=remap[src[i+2]];
+    if(a===b||a===c||b===c)continue;
+    out[n++]=a;out[n++]=b;out[n++]=c;
+  }
+  if(!n||n>src.length*.9)return source;
+  const result=new T.BufferGeometry();
+  for(const [name,attr] of Object.entries(source.attributes))result.setAttribute(name,attr);
+  result.setIndex(new T.BufferAttribute(out.slice(0,n),1));
+  return result;
+}
+
 function makeWorld(){
-  const T=THREE,renderer=new T.WebGLRenderer({canvas:document.querySelector("#world"),antialias:true});
+  const T=THREE,renderer=new T.WebGLRenderer({canvas:document.querySelector("#world"),antialias:!touch});
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(55,1,.08,850);
   // The scene itself stays at the identity transform.
   scene.matrixWorldAutoUpdate=false;
@@ -329,6 +356,22 @@ function makeWorld(){
   }
   // grid() assigns each driver a unique model, retained at every distance.
   const cars=[],byId=[],cabins=[],preview=fresh();
+  const reduced=new WeakMap();
+  function rivalDetail(model,compact){
+    if(!touch||!!model.compact===compact)return;
+    if(!model.lods){
+      model.lods=[];
+      model.root.traverse(mesh=>{
+        if(!mesh.isMesh||mesh.isInstancedMesh||mesh.isSkinnedMesh)return;
+        const full=mesh.geometry;
+        if(!reduced.has(full))reduced.set(full,mobileRivalGeometry(T,full));
+        const low=reduced.get(full);
+        if(full!==low)model.lods.push({mesh,full,low});
+      });
+    }
+    for(const {mesh,full,low} of model.lods)mesh.geometry=compact?low:full;
+    model.compact=compact;
+  }
   function getCar(id,inside=false){
     const cache=inside&&id?cabins:byId;
     if(!cache[id]){
@@ -343,7 +386,7 @@ function makeWorld(){
     if(!inMenu||garage||modes[mode].solo)return;
     const next=bots.find(b=>!byId[b.id]);
     if(!next)return;
-    getCar(next.id);
+    rivalDetail(getCar(next.id),touch&&quality===0);
     requestIdleCallback(warmGrid);
   }
 
@@ -514,7 +557,9 @@ function makeWorld(){
     const now=performance.now(),elapsed=clamp((now-lastFrame)*.001,0,.08);lastFrame=now;
     if(!paused||inMenu)weatherTime+=elapsed;
     // Bound the multisampled HDR buffers on high-DPI screens.
-    const ratio=renderRatio(quality,devicePixelRatio,W,H,garage);
+    const lightMode=touch&&quality===0&&!garage;
+    const ratio=renderRatio(quality,devicePixelRatio,W,H,garage)*(lightMode&&!inMenu?mobileScale:1);
+    renderer.shadowMap.enabled=!lightMode;
     if(ratio!==renderer.getPixelRatio()||renderer.domElement.width!==Math.floor(W*renderer.getPixelRatio())||renderer.domElement.height!==Math.floor(H*renderer.getPixelRatio())){
       renderer.setDrawingBufferSize(W,H,ratio);
     }
@@ -565,6 +610,7 @@ function makeWorld(){
 
     (show?[preview]:[car,...bots]).forEach((b,i)=>{
       const m=i?getCar(b.id):current;
+      rivalDetail(m,lightMode&&i>0);
       if(garage){m.root.position.set(0,0,0);m.root.rotation.set(0,0,0)}else place(m.root,b);
       m.root.visible=show||i>0||viewMode!==3;
       m.paint.color.set(i?b.color:tune.paint);
@@ -673,7 +719,7 @@ function makeWorld(){
     sun.target.position.copy(root.position);
     sun.position.copy(root.position).add(new T.Vector3(-52,garage?108:route===1?22:57,-54));
     updateVisibleScene(scene);
-    mirror.update(garage?studio:landscapes[route],cars,root,hiddenInProbe);
+    mirror.update(garage?studio:landscapes[route],cars,root,hiddenInProbe,lightMode);
     // Orbiting the camera leaves the sun and all shadow casters stationary.
     const key=show?[garage,route,selected,terrain.revision,quality].join("/"):null;
     renderer.shadowMap.autoUpdate=!show||key!==shadowKey;

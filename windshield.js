@@ -43,7 +43,7 @@ function createWindshield(){
   function toggle(){
     mode=(mode+1)%3;
     wait=0;
-    button.textContent="雨刮"+["关","间歇","连续"][mode]+(touch?"":" · V");
+    button.textContent="雨刮"+["关","间歇","连续"][mode];
     button.setAttribute("aria-pressed",String(mode!==0));
   }
   button.onclick=()=>{toggle();button.blur()};

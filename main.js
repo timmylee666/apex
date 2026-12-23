@@ -2,19 +2,29 @@
 const $=s=>document.querySelector(s);
 const overlay=$("#pauseMenu"),panel=$("section"),nav=$("nav"),menu=$("main"),controls=$("#controls");
 const heldPointers=new Map();
+const drivingButtons=new Map([...nav.querySelectorAll("[data-key]")].map(b=>[b.dataset.key,b]));
+const pressedKeys=new Map();
+function syncDrivingButton(button){
+  const key=button.dataset.key;
+  const down=[...pressedKeys.values()].includes(key)||[...heldPointers.values()].includes(button);
+  button.classList.toggle("held",down);
+  input(key,down);
+}
 const memory={};
 function read(key,fallback){
   try{return JSON.parse(localStorage.getItem(key))??memory[key]??fallback}catch{return memory[key]??fallback}
 }
 function storeValue(key,value){memory[key]=value;try{localStorage.setItem(key,JSON.stringify(value))}catch{}}
 const driftRewards=createDriftRewards();
-let quality=read("apex-graphics",matchMedia("(pointer:coarse)").matches?1:2);
+let quality=read("apex-graphics",matchMedia("(pointer:coarse)").matches?0:2);
+let mobileScale=1,slowWindows=0,fastWindows=0;
 const qualityNames=["流畅","均衡","极致","超清"];
 if(!Number.isInteger(quality)||!qualityNames[quality])quality=1;
 function refreshQuality(){
   $("#quality").textContent="画质 · "+qualityNames[quality]+"　Q";
 }
 function cycleQuality(){
+  mobileScale=1;slowWindows=fastWindows=0;
   quality=(quality+1)%qualityNames.length;storeValue("apex-graphics",quality);refreshQuality();
 }
 $("#quality").onclick=cycleQuality;refreshQuality();
@@ -191,13 +201,14 @@ function refresh(){
   $("#mapCredit").hidden=route!==2;
   const eventHint=hazard?hazard.name+" · 靠"+(hazard.side>0?"右":"左")+"避让":route===4?"长直道尽头提前制动":"第二座桥断开 20 米，建议 90 km/h 以上直线起跳";
   const sprint=mode==="drag";
+  nav.classList.toggle("sprint",sprint);
   $("#tracks").hidden=sprint;$("#tracks").previousElementSibling.hidden=sprint;
   for(const button of nav.querySelectorAll("[data-key]"))button.hidden=sprint&&["a","d"," "].includes(button.dataset.key);
   if(sprint)$("#hint").textContent="北京长安街　 /　 1 对 1　 /　 "+(touch?"按住氮气加速":"Shift 氮气加速");
   else $("#hint").textContent=routes[route].tag+"　 /　 "+(solo?"单人挑战":difficulty===3?"4 车竞速 · 对手满改":"4 车竞速")+"　 /　 "+eventHint;
   [...$("#climate").children].forEach((b,i)=>b.setAttribute("aria-pressed",String(i===weather.mode)));
   $("#forecast").textContent=climates[weather.mode].hint;
-  $("#angle").textContent=views[viewMode].name+(touch?"":" · C");
+  $("#angle").textContent=views[viewMode].name;
   $("#lapHeli").hidden=!world;
   $("#lapHeli").textContent=viewMode===heliView?"退出航拍":"航拍";
   $("#lapHeli").setAttribute("aria-pressed",String(viewMode===heliView));
@@ -214,11 +225,13 @@ function refresh(){
 }
 function pause(value){
   paused=value;keys={};
-  for(const b of heldPointers.values())b.classList.remove("held");
+  for(const b of drivingButtons.values())b.classList.remove("held");
+  pressedKeys.clear();
   heldPointers.clear();
   refresh();dispatchEvent(new Event("apex-scene"));
 }
 function start(){
+  nav.classList.remove("driving");
   playback=null;lapTape=mode==="trial"?{length:0,blocks:[]}:null;
   inMenu=false;garage=false;
   session=newEvent(mode);
@@ -396,18 +409,32 @@ for(const event of ["keydown","keyup"])addEventListener(event,e=>{
   // Prevent the opening Escape from also cancelling the native dialog.
   if(k==="escape")e.preventDefault();
   if(!garage&&[" ","enter",...Object.keys(arrows)].includes(k))e.preventDefault();
-  if(!e.repeat)input(arrows[k]||k,event==="keydown");
+  if(e.repeat)return;
+  const key=arrows[k]||k,button=drivingButtons.get(key);
+  if(button&&!inMenu&&!garage&&!session.done&&!paused&&!playback){
+    if(event==="keydown")pressedKeys.set(e.code||k,key);
+    else pressedKeys.delete(e.code||k);
+    syncDrivingButton(button);
+  }else input(key,event==="keydown");
 });
 for(const b of document.querySelectorAll("nav button")){
   b.onpointerdown=e=>{
     if(paused||e.button!==0)return;
     e.preventDefault();b.setPointerCapture(e.pointerId);
-    heldPointers.set(e.pointerId,b);b.classList.add("held");input(b.dataset.key,true);
+    heldPointers.set(e.pointerId,b);syncDrivingButton(b);
+  };
+  b.onpointermove=e=>{
+    const held=heldPointers.get(e.pointerId);
+    if(!held||e.pointerType==="mouse")return;
+    const next=document.elementFromPoint(e.clientX,e.clientY)?.closest("nav button");
+    if(!next||next===held||next.parentElement!==held.parentElement)return;
+    heldPointers.set(e.pointerId,next);
+    syncDrivingButton(held);syncDrivingButton(next);
   };
   b.onpointerup=b.onpointercancel=b.onlostpointercapture=e=>{
-    if(!heldPointers.delete(e.pointerId))return;
-    for(const other of heldPointers.values())if(other===b)return;
-    b.classList.remove("held");input(b.dataset.key,false);
+    const held=heldPointers.get(e.pointerId);
+    if(!held)return;
+    heldPointers.delete(e.pointerId);syncDrivingButton(held);
   };
 }
 // Driving uses pointer events only. Suppress native tap gestures without
@@ -439,6 +466,13 @@ const fpsDisplay=$("#fps");
 let lastMeasure=performance.now(),frames=0;
 function frame(now){
   if(now-lastMeasure>=800){
+    if(touch&&quality===0&&!paused&&!inMenu&&!garage&&!document.hidden){
+      const fps=frames*1000/(now-lastMeasure);
+      slowWindows=fps<37?slowWindows+1:0;
+      fastWindows=fps>55?fastWindows+1:0;
+      if(slowWindows>=2){mobileScale=Math.max(.75,mobileScale-.125);slowWindows=0}
+      if(fastWindows>=5){mobileScale=Math.min(1,mobileScale+.125);fastWindows=0}
+    }else{slowWindows=fastWindows=0}
     if(!fpsDisplay.hidden)fpsDisplay.textContent=qualityNames[quality]+" · "+Math.round(frames*1000/(now-lastMeasure))+" FPS";
     lastMeasure=now;frames=0;
   }
@@ -459,6 +493,7 @@ function frame(now){
       soundUI();
     }
   }
+  if(!touch&&!nav.hidden&&session.elapsed>1.5&&!nav.classList.contains("driving"))nav.classList.add("driving");
   windshield.update(now);
   if(playback&&!paused)replayUI();
   // Keep audio and controls alive while a still frame remains on screen.

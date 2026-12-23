@@ -132,7 +132,7 @@ section{
 nav [data-key="shift"]{color:#89f3ff;background:#06364bee;border-color:#56defa}
 nav [data-key="shift"]:active{color:#042235;background:#66efff}
 </style>
-<link rel="stylesheet" href="mobile.css">
+<link rel="stylesheet" href="mobile.css?v=controls2">
 <link rel="stylesheet" href="drift.css">
 <canvas id="world"></canvas><canvas id="view"></canvas>
 <div id="fps" hidden></div>
@@ -170,8 +170,8 @@ nav [data-key="shift"]:active{color:#042235;background:#66efff}
 <button class="driftEntry"></button>
 <button id="retry">再来一局 · R</button><button id="backMenu">主菜单 · M</button>
 </div></div>
-<nav hidden aria-label="驾驶控制"><div><button data-key="a" aria-label="左转">◀</button> <button data-key="d" aria-label="右转">▶</button></div><div><button data-key=" ">漂移</button> <button data-key="s">刹车</button> <button data-key="shift" aria-label="按住氮气加速">氮气</button> <button data-key="w">油门</button></div></nav>
-<div id="controls" hidden><button id="escape" aria-label="暂停比赛" aria-haspopup="dialog" aria-controls="pauseMenu">ESC</button><button id="angle">视角 · C</button><button hidden id="wiper" title="切换雨刮器 (V)" aria-pressed="false">雨刮关 · V</button><button class="mute" title="切换静音 (N)">声音开</button></div>
+<nav hidden aria-label="驾驶控制"><div class="steering"><button data-key="a" aria-label="左转"><kbd>A</kbd><span>左转</span></button> <button data-key="d" aria-label="右转"><kbd>D</kbd><span>右转</span></button></div><div class="pedals"><button data-key=" "><kbd>Space</kbd>漂移</button> <button data-key="s"><kbd>S</kbd>刹车</button> <button data-key="shift" aria-label="按住氮气加速"><kbd>Shift</kbd>氮气</button> <button data-key="w"><kbd>W</kbd>油门</button></div></nav>
+<div id="controls" hidden><button data-shortcut="Esc" id="escape" aria-label="暂停比赛" aria-haspopup="dialog" aria-controls="pauseMenu">暂停</button><button data-shortcut="C" id="angle">视角</button><button data-shortcut="V" hidden id="wiper" title="切换雨刮器 (V)" aria-pressed="false">雨刮关</button><button data-shortcut="N" class="mute" title="切换静音 (N)">声音开</button></div>
 <dialog id="musicPanel" aria-labelledby="musicTitle">
 <button id="musicClose" aria-label="关闭">×</button>
 <small>背景音乐　/　01</small><h2 id="musicTitle">江岸追光 <span>128 BPM</span></h2>
@@ -215,8 +215,8 @@ nav [data-key="shift"]:active{color:#042235;background:#66efff}
 <script src="beijing.js?v=20261222r1"></script>
 <script src="drift.js"></script>
 <script src="hazards.js"></script>
-<script src="render.js?v=20261222r1"></script>
-<script src="scenery-data.js"></script><script src="sky-reader.js"></script><script src="terrain.js"></script><script src="reflections.js?v=20261222r1"></script><script src="cinema.js?v=20261222r1"></script><script src="alpine.js"></script><script src="italia-data.js"></script><script src="italia.js"></script><script src="sports.js?v=20261222r1"></script><script src="roadside.js"></script><script src="trackside.js"></script><script src="showroom.js"></script><script src="occlusion-data.js"></script><script src="finish.js"></script><script src="exteriors-data.js"></script><script src="r8-rx7-data.js"></script><script src="amg-data.js?v=20261222r1"></script><script src="exteriors.js?v=20261222r1"></script><script src="gloves.js"></script><script src="vehicle-rig.js?v=20261222r1"></script><script src="pudong-night.js"></script><script src="shanghai-map.js"></script><script src="shanghai-assets.js"></script><script src="landmarks-data.js"></script><script src="shanghai.js"></script><script src="world.js?v=20261222r1"></script><script src="sound.js?v=20261222r1"></script><script src="windshield.js?v=20261222r1"></script><script src="main.js?v=20261222r1"></script><script src="music.js"></script>
+<script src="render.js?v=controls2"></script>
+<script src="scenery-data.js"></script><script src="sky-reader.js"></script><script src="terrain.js"></script><script src="reflections.js?v=20261222r2"></script><script src="cinema.js?v=20261222r1"></script><script src="alpine.js"></script><script src="italia-data.js"></script><script src="italia.js"></script><script src="sports.js?v=20261222r1"></script><script src="roadside.js"></script><script src="trackside.js"></script><script src="showroom.js"></script><script src="occlusion-data.js"></script><script src="finish.js"></script><script src="exteriors-data.js"></script><script src="r8-rx7-data.js"></script><script src="amg-data.js?v=20261222r1"></script><script src="exteriors.js?v=20261222r1"></script><script src="gloves.js"></script><script src="vehicle-rig.js?v=20261222r1"></script><script src="pudong-night.js"></script><script src="shanghai-map.js"></script><script src="shanghai-assets.js"></script><script src="landmarks-data.js"></script><script src="shanghai.js"></script><script src="world.js?v=20261222r2"></script><script src="sound.js?v=20261222r1"></script><script src="windshield.js?v=controls2"></script><script src="main.js?v=controls2"></script><script src="music.js"></script>
 </html>
 
 
