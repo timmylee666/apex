@@ -12,7 +12,7 @@ const {chromium}=require("playwright"),assert=require("node:assert/strict");
    window.requestAnimationFrame=()=>1;
  });
  await p.goto(require("url").pathToFileURL("index.html").href);
- for(const zone of [0,1,3]){
+ for(const zone of [0,1,3,5]){
    await p.evaluate(z=>{
      if(!world)throw Error("WebGL unavailable");
      mode="trial";route=z;selectTrack(z);setClimate(z===3?3:0);start();viewMode=0;
@@ -28,6 +28,6 @@ const {chromium}=require("playwright"),assert=require("node:assert/strict");
      return car.hazardHit;
    }));
  }
- console.log("Three hazard scenes, HUD, pause, collisions passed");
+ console.log("Four hazard scenes, HUD, pause, collisions passed");
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

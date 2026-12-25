@@ -37,6 +37,8 @@ function setup(id){
   return t;
 }
 let selected=read("apex-selected",0),route=read("apex-route",0),viewMode=read("apex-camera",0);
+const rewardId=fleet.findIndex(v=>v.brand==="Bugatti");
+if(!fleet[selected]||selected===rewardId&&Number(read("apex-story-07-v1",0))<6)selected=0;
 const views=[
   {name:"追车",engine:1,wind:.16},
   {name:"远景",engine:.76,wind:.13},
@@ -169,7 +171,7 @@ $("#difficulty").onchange=e=>{difficulty=Number(e.target.value);storeValue("apex
 $("#retry").onclick=start;$("#backMenu").onclick=home;
 let tune=setup(selected),drafts,backup;
 function resetClimate(){
-  setClimate(read("apex-weather-"+route,[0,0,2,3,0][route]));
+  setClimate(read("apex-weather-"+route,[0,0,2,3,0,0][route]));
 }
 if(mode==="drag")route=4;
 selectTrack(route);resetClimate();
@@ -182,12 +184,13 @@ for(const [i,c] of climates.entries()){
 for(const [i,f] of fleet.entries())$("#modelSelect").add(new Option(f.brand+" "+f.name,i));
 for(const [i,r] of routes.entries()){
   const button=document.createElement("button");
-  const scale=i===2?.43:i===4?.5:1,center=i===2?-33:i===4?25:210;
+  const scale=i===5?.53:i===2?.43:i===4?.5:1,center=i===5?-16:i===2?-33:i===4?25:210;
   const path=r.path.line.filter((_,i)=>i%7===0).map(p=>Math.round(210+(p.x-center)*scale)+","+Math.round(-p.z*scale)).join(" ");
   button.innerHTML='<svg viewBox="-30 -270 500 540"><polygon points="'+path+'" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-width="31"/></svg><div>'+r.name+'<span>'+(r.path.n/1000).toFixed(2)+' KM</span></div>';
   button.onclick=()=>{route=i;selectTrack(i);resetClimate();storeValue("apex-route",i);refresh()};
   $("#tracks").append(button);
 }
+const campaign=createCampaign();
 function refresh(){
   $("#brand").textContent=tune.brand.toUpperCase();
   $("#model").textContent=tune.name;$("#style").textContent=tune.style;
@@ -199,7 +202,7 @@ function refresh(){
   $("#difficulty").value=solo?"solo":difficulty;
   $("#rules").textContent=modes[mode].hint;
   $("#mapCredit").hidden=route!==2;
-  const eventHint=hazard?hazard.name+" · 靠"+(hazard.side>0?"右":"左")+"避让":route===4?"长直道尽头提前制动":"第二座桥断开 20 米，建议 90 km/h 以上直线起跳";
+  const eventHint=hazard?hazard.name+" · 靠"+(hazard.side>0?"右":"左")+"避让":route===5?"滨河直道尽头提前刹车":route===4?"长直道尽头提前制动":"第二座桥断开 20 米，建议 90 km/h 以上直线起跳";
   const sprint=mode==="drag";
   nav.classList.toggle("sprint",sprint);
   $("#tracks").hidden=sprint;$("#tracks").previousElementSibling.hidden=sprint;
@@ -214,16 +217,17 @@ function refresh(){
   $("#lapHeli").setAttribute("aria-pressed",String(viewMode===heliView));
   [...$("#tracks").children].forEach((b,i)=>b.classList.toggle("active",i===route));
   panel.hidden=!garage;menu.hidden=!inMenu||garage;
-  controls.hidden=nav.hidden=!!playback||paused||inMenu||garage||session.done;
+  controls.hidden=nav.hidden=!!film||!!playback||paused||inMenu||garage||session.done;
   $("#lapWatch").hidden=!session.done||!lapTape?.length;
   $("#lapBar").hidden=!playback;
   if(playback)replayUI();
-  $("#results").hidden=!session.done;
+  $("#results").hidden=!!film||!session.done;
   const showPause=!playback&&paused&&!inMenu&&!garage&&!session.done;
   if(showPause&&!overlay.open)overlay.showModal();
   if(!showPause&&overlay.open)overlay.close();
 }
 function pause(value){
+  if(typeof royale!=="undefined"&&royale.active){if(value)royale.pause();return}
   paused=value;keys={};
   for(const b of drivingButtons.values())b.classList.remove("held");
   pressedKeys.clear();
@@ -231,6 +235,7 @@ function pause(value){
   refresh();dispatchEvent(new Event("apex-scene"));
 }
 function start(){
+  campaign.begin();
   nav.classList.remove("driving");
   playback=null;lapTape=mode==="trial"?{length:0,blocks:[]}:null;
   inMenu=false;garage=false;
@@ -244,6 +249,7 @@ function start(){
   pause(false);
 }
 function finishEvent(){
+  campaign.finish();
   const drift=mode==="drift",ko=mode==="knockout";
   const value=drift?Math.floor(car.score):ko?session.place:session.elapsed;
   const improved=!session.dnf&&(drift?value>eventBest:!eventBest||value<eventBest);
@@ -269,10 +275,12 @@ function finishEvent(){
   pause(true);
 }
 function tickRace(dt){
+  if(film)return;
   if(playback){tickPlayback();return}
   if(mode==="drag"){
     if(paused||session.done)return;
     sprintTick(session,car,bots[0],keys,dt);
+    campaign.radio();
     if(session.staged)advanceClimate(dt);
     updateInstruments(car,selected,keys);
     if(session.done)finishEvent();
@@ -290,9 +298,11 @@ function tickRace(dt){
   if(lap&&mode==="open"&&(!best||car.last<best)){best=car.last;storeValue(record,best)}
   if(bots.length)race(car,bots,dt);
   progressEvent(session,car,bots,dt);
+  campaign.radio();
   if(session.done)finishEvent();
 }
 function home(){
+  campaign.leave();
   playback=lapTape=null;
   session=newEvent(mode);setClimate(weather.mode);inMenu=true;car=fresh();bots=grid(selected);pause(true);
 }
@@ -349,7 +359,7 @@ function edit(value,save=false){
     storeValue("apex-selected",selected);if(inMenu)home();else start();
   }else{selected=backup.selected;tune=backup.tune;pause(backup.paused)}
 }
-$("#modelSelect").onchange=e=>{selected=Number(e.target.value);tune=drafts[selected];fields()};
+$("#modelSelect").onchange=e=>{if(!e.target.selectedOptions[0]?.disabled){selected=Number(e.target.value);tune=drafts[selected]}fields()};
 $("#enter").onclick=()=>edit(true);
 $("#save").onclick=()=>edit(false,true);
 $("#cancel").onclick=()=>edit(false);
@@ -371,6 +381,7 @@ function toggleHeli(){
 }
 $("#angle").onclick=cameraChange;
 function input(k,v){
+  if(typeof royale!=="undefined"&&royale.active){royale.key(k,v);return}
   if(v&&k==="h"&&!inMenu&&!garage&&!session.done&&(!paused||playback)){toggleHeli();return}
   if(playback){
     if(v&&k==="t")toggleBroadcast();
@@ -384,6 +395,7 @@ function input(k,v){
   if(v&&k==="q"){cycleQuality();return}
   if(v&&k==="f"){$("#fps").hidden=!$("#fps").hidden;return}
   if(session.done){
+    if(v&&k==="enter"&&!$("#storyNext").hidden){$("#storyNext").click();return}
     if(v&&(k==="r"||k==="enter"))start();
     if(v&&(k==="m"||k==="escape"))home();
     return;
@@ -401,7 +413,14 @@ function input(k,v){
 }
 const arrows={arrowup:"w",arrowdown:"s",arrowleft:"a",arrowright:"d"};
 for(const event of ["keydown","keyup"])addEventListener(event,e=>{
-  if($("#musicPanel").open||$("#driftShop").open)return;
+  if(film){
+    if([" ","Escape","Enter"].includes(e.key)){
+      e.preventDefault();
+      if(event==="keydown"&&!e.repeat)endFilm();
+    }
+    return;
+  }
+  if($("#petsDialog").open||$("#musicPanel").open||$("#driftShop").open||$("#storyBook").open)return;
   if(inMenu&&e.target.tagName==="SELECT"&&["ArrowUp","ArrowDown","ArrowLeft","ArrowRight"," "].includes(e.key))return;
   if(event==="keydown"&&(e.ctrlKey||e.metaKey||e.altKey))return;
   const k=e.key.toLowerCase();
@@ -448,8 +467,8 @@ for(const event of ["selectstart","contextmenu","dblclick"]){
   },true);
 }
 canvas.onclick=e=>{if(!garage&&!inMenu&&!session.done&&!paused&&(!touch||e.pointerType==="mouse"))pause(true)};
-document.addEventListener("visibilitychange",()=>{if(document.hidden&&!paused)pause(true)});
-addEventListener("blur",()=>{if(!garage&&!inMenu)pause(true);keys={}});
+document.addEventListener("visibilitychange",()=>{if(document.hidden&&!paused&&!film)pause(true)});
+addEventListener("blur",()=>{if(!garage&&!inMenu&&!film)pause(true);keys={}});
 addEventListener("resize",resize);resize();refresh();
 try{world=makeWorld()}catch(e){console.warn("WebGL unavailable",e)}
 if(!world&&viewMode===heliView)viewMode=0;
@@ -476,7 +495,9 @@ function frame(now){
     if(!fpsDisplay.hidden)fpsDisplay.textContent=qualityNames[quality]+" · "+Math.round(frames*1000/(now-lastMeasure))+" FPS";
     lastMeasure=now;frames=0;
   }
-  left+=clamp((now-previous)/1000,0,.1);previous=now;
+  const delta=clamp((now-previous)/1000,0,.1);previous=now;
+  if(typeof royale!=="undefined"&&royale.active){left=0;royale.frame(delta);frames++;requestAnimationFrame(frame);return}
+  if(film){left=0;updateFilm(delta)}else left+=delta;
   while(left>=dt){
     if(driftRewards.demo)advanceDriftDemo(driftRewards.demo,dt);
     else tickRace(dt);

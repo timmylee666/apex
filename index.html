@@ -134,6 +134,7 @@ nav [data-key="shift"]:active{color:#042235;background:#66efff}
 </style>
 <link rel="stylesheet" href="mobile.css?v=controls2">
 <link rel="stylesheet" href="drift.css">
+<link rel="stylesheet" href="story.css?v=detail3">
 <canvas id="world"></canvas><canvas id="view"></canvas>
 <div id="fps" hidden></div>
 <dialog id="driftShop" aria-labelledby="driftTitle">
@@ -161,11 +162,13 @@ nav [data-key="shift"]:active{color:#042235;background:#66efff}
 <dialog id="pauseMenu" aria-labelledby="pauseTitle">
 <div class="pauseBrand">APEX <i>//</i></div>
 <h1 id="pauseTitle">比赛已暂停</h1>
+<p id="storyGoal" hidden></p>
 <button id="resume" autofocus>继续比赛</button>
 <div><button id="restart">重新开始</button><button id="home">主菜单</button></div>
 </dialog>
 <div id="results" role="dialog" aria-labelledby="resultTitle" hidden><div>
 <div id="resultMode"></div><h1 id="resultTitle"></h1><p id="resultStats"></p>
+<div id="storyResult" hidden><b></b><p></p><button id="storyNext"></button></div>
 <button id="lapWatch" hidden>▶　回放本圈</button>
 <button class="driftEntry"></button>
 <button id="retry">再来一局 · R</button><button id="backMenu">主菜单 · M</button>
@@ -185,6 +188,9 @@ nav [data-key="shift"]:active{color:#042235;background:#66efff}
 <header>APEX<i> //</i></header><small>赛车模拟器　 /　 CIRCUIT SERIES</small>
 <b id="brand"></b><h3 id="model"></h3><p id="style"></p>
 <button id="enter">我的车库　/　选车与改装 <strong>G　›</strong></button>
+<button id="wildOpen"><span>15 车　›</span>山地大逃杀</button>
+<button id="petsEntry"><span></span>车尾伙伴　·　宠物蛋</button>
+<button id="storyOpen"><strong></strong>主线剧情　·　七号车的最后一圈</button>
 <button class="driftEntry"></button>
 <div id="raceOptions">
 <label>比赛模式<select id="mode"></select></label>
@@ -210,13 +216,44 @@ nav [data-key="shift"]:active{color:#042235;background:#66efff}
 <button id="lapToggle">暂停</button><button id="lapRate">1×</button>
 <button id="lapView">视角</button><button id="lapHeli" title="摄影直升机 · H">航拍</button><button id="lapExit">返回成绩</button>
 </div>
+<dialog id="storyBook" aria-labelledby="storyTitle">
+  <div class="storyHead"><b>APEX　/　七号车的最后一圈</b><button id="storyClose" aria-label="关闭剧情">×</button></div>
+  <div id="storyTabs" aria-label="选择章节"></div>
+  <div id="storyCover"><div id="storyPlace"></div><h2 id="storyTitle"></h2><div id="storyMap"></div></div>
+  <div id="storyBody">
+    <p id="storyIntro"></p><blockquote id="storyQuote"></blockquote>
+    <div id="storyInfo"></div><div id="storyTarget"></div>
+    <button id="delivery" hidden>重温交车仪式</button>
+    <button id="storyRace">出发　→</button>
+  </div>
+</dialog>
+<div id="film" hidden>
+  <div id="filmCard"><div id="filmPlace"></div><div id="filmTitle"></div></div>
+  <div id="filmCaption"><b id="filmSpeaker"></b><span id="filmLine"></span></div>
+  <div id="filmProp" hidden></div><div id="filmReadout" hidden></div><div id="filmWave" hidden></div><div id="filmMission" hidden></div><div id="filmFade"></div><div id="filmProgress"></div>
+  <button id="filmSkip">跳过</button>
+</div>
+<link rel="stylesheet" href="royale.css?v=2">
+<link rel="stylesheet" href="royale-pets.css?v=3">
+<dialog id="petsDialog" aria-label="车尾伙伴"></dialog>
+<div id="wild" hidden>
+ <div id="wildHud">
+  <div id="wildInfo"><div id="wildCount"></div><div id="wildCar"></div><div id="wildSpeed"></div></div>
+  <div id="wildTools"><button id="wildPause">暂停</button><button id="wildView">视角</button></div>
+  <div id="wildAction"><button id="wildFight">E 单挑</button><button id="wildDrop">F 空投</button></div>
+ </div>
+ <div id="wildCard" hidden></div>
+</div>
+<script src="royale-sim.js?v=m4lf"></script><script src="royale-scene.js?v=pets1"></script>
+<script src="story.js?v=detail3"></script>
 <script src="three.min.js"></script>
-<script src="sim.js?v=20261222r1"></script>
+<script src="sim.js?v=detail3"></script>
+<script src="newyork.js?v=cargo1"></script>
 <script src="beijing.js?v=20261222r1"></script>
 <script src="drift.js"></script>
-<script src="hazards.js"></script>
-<script src="render.js?v=controls2"></script>
-<script src="scenery-data.js"></script><script src="sky-reader.js"></script><script src="terrain.js"></script><script src="reflections.js?v=20261222r2"></script><script src="cinema.js?v=20261222r1"></script><script src="alpine.js"></script><script src="italia-data.js"></script><script src="italia.js"></script><script src="sports.js?v=20261222r1"></script><script src="roadside.js"></script><script src="trackside.js"></script><script src="showroom.js"></script><script src="occlusion-data.js"></script><script src="finish.js"></script><script src="exteriors-data.js"></script><script src="r8-rx7-data.js"></script><script src="amg-data.js?v=20261222r1"></script><script src="exteriors.js?v=20261222r1"></script><script src="gloves.js"></script><script src="vehicle-rig.js?v=20261222r1"></script><script src="pudong-night.js"></script><script src="shanghai-map.js"></script><script src="shanghai-assets.js"></script><script src="landmarks-data.js"></script><script src="shanghai.js"></script><script src="world.js?v=20261222r2"></script><script src="sound.js?v=20261222r1"></script><script src="windshield.js?v=controls2"></script><script src="main.js?v=controls2"></script><script src="music.js"></script>
+<script src="hazards.js?v=cargo1"></script>
+<script src="render.js?v=detail3"></script>
+<script src="scenery-data.js"></script><script src="sky-reader.js"></script><script src="terrain.js?v=valley3"></script><script src="reflections.js?v=20261222r2"></script><script src="cinema.js?v=valley1"></script><script src="alpine.js"></script><script src="italia-data.js"></script><script src="italia.js"></script><script src="sports.js?v=20261222r1"></script><script src="roadside.js"></script><script src="trackside.js"></script><script src="showroom.js"></script><script src="occlusion-data.js"></script><script src="finish.js"></script><script src="exteriors-data.js"></script><script src="r8-rx7-data.js"></script><script src="amg-data.js?v=20261222r1"></script><script src="chiron-data.js?v=detail3"></script><script src="chiron.js?v=blueblack2"></script><script src="exteriors.js?v=detail3"></script><script src="gloves.js"></script><script src="vehicle-rig.js?v=roadpet1"></script><script src="pudong-night.js"></script><script src="shanghai-map.js"></script><script src="shanghai-assets.js"></script><script src="landmarks-data.js"></script><script src="shanghai.js"></script><script src="world.js?v=roadpet1"></script><script src="sound.js?v=start1"></script><script src="windshield.js?v=detail3"></script><script src="main.js?v=pets1"></script><script src="music.js"></script><script src="royale-pets.js?v=4"></script><script src="royale.js?v=pets1"></script>
 </html>
 
 

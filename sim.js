@@ -69,6 +69,81 @@ const routes=[
   {name:"冰湖雪径",tag:"雪原 · 低抓地发卡弯",surface:.77,path:circuit([[0,0],[0,118],[70,199],[157,139],[260,222],[406,182],[391,106],[257,31],[360,-41],[424,-158],[323,-223],[225,-145],[224,-43],[130,-32],[75,-171],[0,-123]])},
   {name:"北京长安街",tag:"天安门 · 国贸环线",surface:1.01,path:circuit([[-272,130],[-130,130],[45,130],[225,130],[341,130],[420,100],[459,34],[449,-47],[384,-97],[285,-101],[223,-160],[132,-189],[34,-154],[-32,-85],[-104,-90],[-185,-169],[-286,-157],[-354,-97],[-404,-24],[-399,64],[-353,116]])}
 ];
+routes.push({name:"纽约曼哈顿",tag:"时代广场 · 哈德逊河",surface:1.02,path:circuit([
+  [-120,-155],[-120,-45],[-120,62],[-98,116],[-36,135],[85,135],[146,98],
+  [161,20],[216,-12],[298,4],[337,73],[336,176],[287,239],[177,254],
+  [78,230],[-2,271],[-97,312],[-213,299],[-309,259],[-363,186],[-370,78],
+  [-370,-54],[-369,-185],[-338,-265],[-247,-304],[-164,-283],[-126,-228]
+])});
+// Shared by the street meshes and the fixed-step simulation, including replays.
+const nyStreets=[],nySigns=[],nyLights=[],nyGates=[
+  [95,"7 AVE","TIMES SQUARE"],[380,"5 AVE","MIDTOWN"],[860,"59 ST","CENTRAL PARK"],
+  [1400,"WEST SIDE","HUDSON RIVER"],[1900,"42 ST","MIDTOWN"],[2330,"BROADWAY","TIMES SQUARE"]
+];
+const nyPath=routes[5].path,nyBins=Array.from({length:nyPath.n},()=>[]);
+function nyObstacle(s,x,v,width,length){
+  const p=nyPath.get(s);
+  const item={x:p.x+p.cos*x+p.sin*v,z:p.z-p.sin*x+p.cos*v,h:p.h,
+    halfW:width/2,halfL:length/2,side:Math.sign(x)};
+  // Include both sides of the lap seam and allow for inside bends.
+  for(let i=s-15;i<=s+15;i++)nyBins[(i+nyPath.n)%nyPath.n].push(item);
+}
+for(let s=8;s<nyPath.n;s+=26){
+  const d=s%52===8?-1:1,park=s>990&&s<1710,port=s>1710&&s<2180;
+  nyStreets.push({s,d,park,port});
+  if(!port)nyObstacle(s,d*8.24,0,1.26,3.5);
+  if(!park&&!port){
+    nyObstacle(s,d*8.24,5,.68,.45);
+    for(let j=0;j<2;j++)nyObstacle(s,d*8.24,-5+j*.95,.72,.82);
+  }
+}
+for(let s=0;s<nyPath.n;s+=14){
+  const arc=nyPath.get(s).arc;
+  if(Math.abs(arc)<.012)continue;
+  const side=-Math.sign(arc);
+  nySigns.push({s,side});nyObstacle(s,side*9,0,.13,.13);
+}
+for(let s=12;s<nyPath.n;s+=42){
+  const side=s%84===12?1:-1;
+  nyLights.push({s,side});nyObstacle(s,side*9.2,0,.15,.15);
+}
+for(const d of [-1,1]){
+  nyObstacle(36,d*8,0,.4,.45);
+  for(const [s] of nyGates)nyObstacle(s,d*8.8,0,.25,.25);
+}
+function streetContact(b){
+  if(track!==nyPath||Math.abs(b.x)<4.7)return;
+  const items=nyBins[Math.floor(b.s)%track.n];
+  if(!items?.length)return;
+  const road=track.at(b.s),heading=road.h+b.angle+b.slip;
+  const cx=road.x+road.cos*b.x,cz=road.z-road.sin*b.x;
+  let correction=0;
+  for(const o of items){
+    if(o.side*b.x<0)continue;
+    const dx=o.x-cx,dz=o.z-cz;
+    // Separating axes of the vehicle and the kerbside object. Resolve
+    // toward the road, keeping the car's progress and lap clock intact.
+    let push=Infinity;
+    for(const a of [o.h,o.h+Math.PI/2,heading,heading+Math.PI/2]){
+      const distance=dx*Math.cos(a)-dz*Math.sin(a);
+      const radius=.98*Math.abs(Math.cos(heading-a))+2.26*Math.abs(Math.sin(heading-a))
+        +o.halfW*Math.abs(Math.cos(o.h-a))+o.halfL*Math.abs(Math.sin(o.h-a));
+      if(Math.abs(distance)>=radius){push=0;break}
+      const normal=o.side*Math.cos(road.h-a);
+      if(Math.abs(normal)>.00001)push=Math.min(push,(radius-Math.sign(normal)*distance)/Math.abs(normal));
+    }
+    correction=Math.max(correction,push);
+  }
+  if(!correction)return;
+  const side=Math.sign(b.x);
+  b.x-=side*(correction+.04);
+  if(!b.hit)b.v*=correction>.4 ? .55 : .79;
+  const rotated=b.slip!==0||b.angle!==-side*.11;
+  b.hit=.34;b.slip=0;b.angle=-side*.11;
+  if(b.spec)b.lateral=-side*1.5;
+  // Check the new nose position once after the deflection.
+  if(rotated)streetContact(b);
+}
 const fleet=[
   {brand:"Ferrari",name:"458 Spider",style:"均衡灵活，容易起漂",paint:"#e20812",engine:8.8,brake:13,grip:12,recovery:4,drag:.00155,wheelbase:2.7,steering:4,driftTurn:1.8,slipGain:.68},
   {brand:"Lamborghini",name:"Aventador SVJ",style:"起步强劲，高速沉稳",paint:"#79c534",engine:11.8,brake:14,grip:13,recovery:6.5,drag:.00162,wheelbase:2.7,steering:3.25,driftTurn:1.52,slipGain:.49},
@@ -76,7 +151,8 @@ const fleet=[
   {brand:"McLaren",name:"P1",style:"极速高，甩尾幅度大",paint:"#ff780c",engine:11,brake:15,grip:12.5,recovery:3,drag:.00128,wheelbase:2.67,steering:4.7,driftTurn:1.98,slipGain:.78},
   {brand:"Audi",name:"R8 V10",style:"出弯牵引强，高速转向稳定",paint:"#1462dc",engine:10.2,brake:16,grip:15,recovery:6,drag:.00149,wheelbase:2.63,steering:3.9,driftTurn:1.59,slipGain:.53,cockpit:1},
   {brand:"Mazda",name:"RX-7",style:"短轴灵活，适合连续漂移",paint:"#ffbf14",engine:8.2,brake:12.5,grip:11,recovery:3.5,drag:.00176,wheelbase:2.45,steering:5.1,driftTurn:2.08,slipGain:.85,cockpit:2},
-  {brand:"Mercedes-AMG",name:"C 63 S Coupé",style:"双涡轮 V8 后驱，低扭充沛，适合长弯漂移",paint:"#a4abb4",engine:9.9,brake:15.5,grip:13.6,recovery:4.3,drag:.00159,wheelbase:2.847,steering:3.7,driftTurn:1.93,slipGain:.74,cockpit:2}
+  {brand:"Mercedes-AMG",name:"C 63 S Coupé",style:"双涡轮 V8 后驱，低扭充沛，适合长弯漂移",paint:"#a4abb4",engine:9.9,brake:15.5,grip:13.6,recovery:4.3,drag:.00159,wheelbase:2.847,steering:3.7,driftTurn:1.93,slipGain:.74,cockpit:2},
+  {brand:"Bugatti",name:"Chiron",style:"主线奖励 · 四涡轮 W16，高速稳定",paint:"#126bea",engine:13,brake:18,grip:16,recovery:6,drag:.000915,wheelbase:2.711,steering:3.55,driftTurn:1.48,slipGain:.46,cockpit:3}
 ];
 let track=routes[0].path;
 // Conditions are interpolated on the physics clock, independently of rendering.
@@ -114,8 +190,17 @@ const hazards=[
   {s:440,length:12,side:-1,name:"峡谷落石",impact:"撞上落石",kind:"rock"},
   null,
   {s:1020,length:20,side:1,name:"雪崩来袭",impact:"陷入积雪",kind:"snow"},
-  null
+  null,
+  {s:1933,length:2.5,side:-1,name:"码头吊箱坠落",impact:"撞上集装箱",kind:"cargo"}
 ];
+function cargoTime(b,event){
+  return Math.max(b.hazardAge||0,(b.s-event.s+148)/84);
+}
+function cargoHeight(t){
+  const elapsed=Math.max(0,t-.18);
+  const after=elapsed-Math.sqrt(20/9.81);
+  return after<0?10-4.905*elapsed*elapsed:Math.max(0,1.45*after-4.905*after*after);
+}
 let hazard=hazards[0];
 function selectTrack(i){
   hazard=hazards[i];
@@ -125,8 +210,14 @@ function encounter(b,dt){
   if(!hazard)return;
   if(b.hazardTimer>0)b.hazardTimer-=dt;
   const d=hazard.s-b.s;
+  if(hazard.kind==="cargo"){
+    b.cargoCue=d>180||d< -45?0:cargoTime(b,hazard)>=.18+Math.sqrt(20/9.81)?2:1;
+    if(b.hazardLap===b.lap&&b.hazardHit&&d<=2&&d>=-hazard.length-2&&b.x> -1.8){
+      b.x=-1.85;b.angle=Math.min(0,b.angle);b.slip=0;
+    }
+  }
   if(d>190||d< -hazard.length-45){b.hazardAge=0;return}
-  if(d<96)b.hazardAge=Math.min(4,(b.hazardAge||0)+dt);
+  if(d<(hazard.kind==="cargo"?148:96))b.hazardAge=Math.min(4,(b.hazardAge||0)+dt);
   if(b.hazardLap===b.lap||d>2)return;
   if(d< -hazard.length-2){
     b.hazardLap=b.lap;b.hazardTimer=1.35;b.hazardHit=false;
@@ -140,7 +231,7 @@ function encounter(b,dt){
   }else{
     b.v*=.29;b.hit=.57;
     // Recover on the clear side without awarding any forward distance.
-    if(!b.spec){
+    if(!b.spec||hazard.kind==="cargo"){
       b.s=hazard.s-9;b.x=hazard.side*3.8;
       b.angle=b.steer=0;b.off=false;
     }
@@ -287,6 +378,7 @@ function step(car,key,dt,spec=config){
   chassis(car,dt,oldSpeed,yaw,c,brake,hand);
   if(car.v||car.time)car.time+=dt;
   car.s+=ds;
+  streetContact(car);
   encounter(car,dt);
   if(track===routes[2].path&&bridgeGap(car.s))launchBridge(car);
   if(car.s>=track.n){
@@ -306,7 +398,7 @@ const difficulties=[
 ];
 function grid(selected=0,level=1){
   return [1,2,3].map((offset,i)=>{
-    const id=(selected+offset)%fleet.length,stock=fleet[id],lane=i%2?2.3:-2.3;
+    const id=(selected+offset)%(fleet.length-1),stock=fleet[id],lane=i%2?2.3:-2.3;
     const skill=difficulties[level];
     // Fixed garage builds, independent of the player's speed or race position.
     const upgrade=(value,max)=>value+(max-value)*skill.tune;
@@ -550,6 +642,7 @@ function race(player,bots,dt){
       if(a===player)player.angle*=.85;
     }
   }
+  if(track===nyPath)for(const b of all)streetContact(b);
 }
 if(typeof module!=="undefined")Object.assign(module.exports,{grid,race,config,routes,fleet,selectTrack,weather,climates,setClimate,advanceClimate,roadGrip,bridge,deckHeight,bridgePose});
 

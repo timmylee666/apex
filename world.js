@@ -87,16 +87,16 @@ function makeWorld(){
   let lastRoute=-1;
   function buildRoute(){
     const group=new T.Group();
-  if(route!==4)terrain.ridge(group,route);
-  const surface=terrain.surface(["forest_ground_04","rock_boulder_dry","aerial_asphalt_01","snow_02","aerial_asphalt_01"][route]);
+  if(route<4)terrain.ridge(group,route);
+  const surface=terrain.surface(["forest_ground_04","rock_boulder_dry","aerial_asphalt_01","snow_02","aerial_asphalt_01","aerial_asphalt_01"][route]);
   const turf=new T.MeshStandardMaterial({...surface,roughness:1});
-  turf.color.setScalar([1.48,1.54,.5,1.13,.84][route]);
+  turf.color.setScalar([1.48,1.54,.5,1.13,.84,.82][route]);
   if(route===1)turf.color.multiply(new T.Color(0xffad76));
 
-  const floor=new T.PlaneGeometry(route===2||route===4?2200:1100,route===2||route===4?2200:1100);
+  const floor=new T.PlaneGeometry(route===2||route>=4?2200:1100,route===2||route>=4?2200:1100);
   const floorUV=floor.attributes.uv;
   for(let k=0;k<floorUV.count;k++)floorUV.setXY(k,156*floorUV.getX(k),156*floorUV.getY(k));
-  const ground=mesh(group,floor,turf,route===2||route===4?0:200,-.094,0);ground.rotation.x=-Math.PI/2;ground.receiveShadow=true;
+  const ground=mesh(group,floor,turf,route===2||route>=4?0:200,-.094,0);ground.rotation.x=-Math.PI/2;ground.receiveShadow=true;
   const positions=[],colors=[],uv=[],lanes=[],laneColors=[],laneUV=[];  function point(i,d,h){
     const p=track.get(i);return [p.x+p.cos*d,h+(route===2?deckHeight(i):0),-p.z+p.sin*d];
   }
@@ -108,22 +108,26 @@ function makeWorld(){
             const S=i/8,E=(i+1)/8,L=(l+h)/8,R=(r+top)/8;
       (pave?laneUV:uv).push(L,S,R,S,L,E,R,S,R,E,L,E);
       const color=new T.Color(c);
-      if(pave)color.multiplyScalar([2.85,3.25,2.3,3.42,3.0][route]);
+      if(pave)color.multiplyScalar([2.85,3.25,2.3,3.42,3.0,3.15][route]);
       for(let j=0;j<6;j++)(pave?laneColors:colors).push(color.r,color.g,color.b);
     }
-    band(-10,10,-.04,[0xb7ab91,0xf6b673,0x45435f,0xffffff,0x757677][route]);band(-6.5,6.5,0,[0x727582,0x937f74,0x404959,0x929fa9,0x656c72][route],0,true);
+    band(-10,10,-.04,[0xb7ab91,0xf6b673,0x45435f,0xffffff,0x757677,0x787778][route]);band(-6.5,6.5,0,[0x727582,0x937f74,0x404959,0x929fa9,0x656c72,0x686773][route],0,true);
     for(const d of [-1,1]){
       band(6.26*d,6.46*d,.01,0xffffff);
-      if(route===4){
+      if(route>=4){
         band(6.5*d,7.25*d,0,i%4===0?0x838582:0x929391,.025);
         band(7.25*d,9.35*d,.025,0x696c6d);
         band(8.93*d,9.35*d,.034,0x45484b);
         if(i%32===4)for(let slot=0;slot<7;slot++)band((8.1+slot*.10)*d,(8.15+slot*.10)*d,.043,0x292d30);
       }else band(6.5*d,7.25*d,0,route===2?0x484d55:i%6<3?[0xce432c,0x26201a,0x803d36,0x347bd7,0xbc3726][route]:0xe3e1db,.06);
-      if(route===4){
+      if(route>=4){
         if(i%10<4)band(2.13*d,2.27*d,.009,0xf4f1e4);
       }else if(i%12<3)band(3*d,3.08*d,.008,0xe5e6da);
 
+    }
+    if(route===5){
+      for(const d of [-1,1])band(d*.08,d*.19,.011,0xffbf28);
+      if(i%126===68||i%126===71)for(let j=0;j<14;j++)band(j*.9-6.2,j*.9-5.68,.013,0xeee9d9);
     }
     if(i<2)for(let j=0;j<16;j++)band(j*.8-6.4,j*.8-5.6,.015,(j+i)%2?0xffffff:0x14171d);
   }
@@ -152,10 +156,10 @@ function makeWorld(){
   if(route===2)asphalt.material.defines.SHANGHAI_LIGHTS=1;
   group.userData.road=asphalt.material;
   group.userData.hiddenInMirror=[asphalt,ground,edging];
-  if(route!==4)terrain.undergrowth(group,point,route);
-  if(route!==4)outcrops(T,terrain,group,point,route);
+  if(route<4)terrain.undergrowth(group,point,route);
+  if(route<4)outcrops(T,terrain,group,point,route);
   const trees=[];
-  if(route!==2&&route!==4)
+  if(route!==2&&route<4)
   for(let i=0;i<track.n;i+=2)for(const d of [-1,1]){
     const [x,,z]=point(i,d*(13+noise(i+d)*46),0);
     if(track.nearRoad(x,z,5,144))continue;
@@ -199,11 +203,12 @@ function makeWorld(){
   for(const d of [-1,1])block(gate,0x122233,d*8,3,0,.4,6,.45);
   const sign=document.createElement("canvas");sign.width=2048;sign.height=256;
   const ctx=sign.getContext("2d");ctx.scale(2,2);ctx.fillStyle="#112134";ctx.fillRect(0,0,1024,128);
-  ctx.fillStyle="#fff";ctx.font="italic 900 82px Arial";ctx.textAlign="center";ctx.fillText(route===4?"北京   /   BEIJING":route===2?"上海   /   SHANGHAI":"A P E X    /    0 "+(route+1),512,89);
+  ctx.fillStyle="#fff";ctx.font="italic 900 82px Arial";ctx.textAlign="center";ctx.fillText(route===5?"NYC    /    NEW YORK":route===4?"北京   /   BEIJING":route===2?"上海   /   SHANGHAI":"A P E X    /    0 "+(route+1),512,89);
   ctx.fillStyle="#ff5422";ctx.fillRect(0,117,1024,11);
   const tex=new T.CanvasTexture(sign);tex.anisotropy=8;tex.colorSpace=T.SRGBColorSpace;
   mesh(gate,new T.PlaneGeometry(16.5,2),new T.MeshBasicMaterial({map:tex}),0,6,0);
   if(route===4)buildBeijing(T,group,point);
+  else if(route===5)buildNewYork(T,group,point);
   else trackside(T,group,point,gate,route,art);
   if(hazards[route])group.userData.obstacle=buildObstacle(T,group,point,art,hazards[route]);
   gate.traverse(m=>{if(m.isMesh)m.castShadow=true});
@@ -243,8 +248,8 @@ function makeWorld(){
     landscapes[route].visible=true;
     lastRoute=route;
     terrain.setSky(route);
-    scene.backgroundIntensity=[1.12,1.32,.35,1.12,1.25][route];
-    scene.fog.color.set([0xbcd1dc,0xffbf90,0x202c42,0xe6f5ff,0xc7d6e3][route]);
+    scene.backgroundIntensity=[1.12,1.32,.35,1.12,1.25,1.16][route];
+    scene.fog.color.set([0xbcd1dc,0xffbf90,0x202c42,0xe6f5ff,0xc7d6e3,0xe8c3af][route]);
 
   }
   // Local exhaust outlets: lateral offsets, height, rear position and bore radius.
@@ -255,7 +260,8 @@ function makeWorld(){
     [[0],.565,2.245,.085],
     [[-.682,.682],.326,2.15,.057],
     [[-.524,.524],.285,2.089,.041],
-    [[-.744,-.613,.613,.744],.314,2.337,.038]
+    [[-.744,-.613,.613,.744],.314,2.337,.038],
+    [[-.429,.429,-.429,.429],[.318,.318,.424,.424],2.265,.039]
   ];
   const jetMap=art.soft("#ffffff"),jetPlane=new T.PlaneGeometry(1,1);
   const plume=new T.CylinderGeometry(.03,1,1,16,16,true);
@@ -300,9 +306,10 @@ function makeWorld(){
       depthWrite:false,blending:T.AdditiveBlending});
     const jets=ports.map((x,j)=>{
       const jet=new T.Mesh(plume,flame);
-      jet.position.set(x,y,z-.012);mount.add(jet);
+      const level=Array.isArray(y)?y[j]:y;
+      jet.position.set(x,level,z-.012);mount.add(jet);
       const point=new T.Sprite(core);
-      point.position.set(x,y,z+.025);point.scale.setScalar(radius*3.3);mount.add(point);
+      point.position.set(x,level,z+.025);point.scale.setScalar(radius*3.3);mount.add(point);
       const patch=new T.Mesh(jetPlane,spill);
       patch.rotation.x=-Math.PI/2;patch.position.set(x,.034,z+.23);
       patch.scale.set(.75,1.25,1);model.root.add(patch);
@@ -337,16 +344,18 @@ function makeWorld(){
     model.root.userData.vehicle=true;
     scene.add(model.root);
     if(!i)mesh(model.root,new T.PlaneGeometry(.405,.101),art.decal("APX  45"+(8-i),"#f3eddf","#182635",82),0,.61,2.234).rotation.x=-.34;
+
     const shade=mesh(model.root,new T.CircleGeometry(1,32),new T.MeshBasicMaterial({map:contact,transparent:true,depthWrite:false,opacity:.97}),0,.035,0);
     shade.userData.fixed=true;
     shade.rotation.x=-Math.PI/2;shade.scale.set(1.83,3.4,1);
     model.halos=[];
     for(const d of [-1,1]){
       const halo=new T.Sprite(new T.SpriteMaterial({map:glow,transparent:true,blending:T.AdditiveBlending,depthWrite:false,opacity:.24}));
-      halo.position.set([.768,.675,.643,.684,.645,.56,.593][i]*d,[.887,.778,.735,.638,.743,.725,.84][i],[2.11,2.254,2.16,2.14,2.086,2.007,2.22][i]);
+      halo.position.set([.768,.675,.643,.684,.645,.56,.593,.629][i]*d,[.887,.778,.735,.638,.743,.725,.84,.679][i],[2.11,2.254,2.16,2.14,2.086,2.007,2.22,2.186][i]);
       halo.scale.set(i?.46:.29,i?.118:.225,1);model.root.add(halo);model.halos.push(halo);
     }
     vehicleRig(T,model,i,art,contact,false);
+    if(i===7&&model.shell)mesh(model.shell,new T.PlaneGeometry(.276,.106),art.decal("APEX  07","#101720","#d8ecff",82),0,.545,2.193);
     model.rear=i&&typeof exteriorModels!=="undefined"
       ?exteriorModels[i-1].hubs.slice(2).map(p=>new T.Vector3(...p))
       :model.wheels.filter(w=>w.position.z>0).map(w=>w.position);
@@ -526,7 +535,19 @@ function makeWorld(){
   let shadowKey="",warmFor=null,lastModel=null;
   let tick=0,follow=0,lastCar=null,lastView=-1,lastFrame=performance.now(),weatherTime=0;
   renderer.domElement.addEventListener("webglcontextrestored",()=>{shadowKey=""});
+  let drawWild,showRoadPet;
+  const reducePetMotion=matchMedia("(prefers-reduced-motion: reduce)");
   return function render(demo){
+    if(demo?.wild){
+      const scale=renderRatio(quality,devicePixelRatio,W,H,false)*mobileScale;
+      if(scale!==renderer.getPixelRatio()||renderer.domElement.width!==Math.floor(W*scale)||renderer.domElement.height!==Math.floor(H*scale))renderer.setDrawingBufferSize(W,H,scale);
+      renderer.shadowMap.enabled=false;
+      (drawWild??=royaleScene(T,getCar,terrain,fx))(renderer,demo.wild);return;
+    }
+    if(film){
+      renderScene({car:film.vehicle,bots:film.cast,viewMode:0,inMenu:false,paused:false,effect:null},false);
+      return;
+    }
     renderScene(demo||{car,bots,viewMode,inMenu,paused,effect:driftRewards.effect},!!demo);
   };
   function frameBroadcast(camera,p,car,{kind,block,side,phase},portrait){
@@ -564,6 +585,7 @@ function makeWorld(){
       renderer.setDrawingBufferSize(W,H,ratio);
     }
     changeRoute();
+    if(route===5)landscapes[route].userData.nyDetail(quality);
     if(!garage)terrain.detail(route,quality);
     if(route===4)landscapes[route].userData.sprint.visible=mode==="drag"&&!inMenu&&!garage&&!watching;
     ambient.intensity=route===2&&!garage?.88:1.74;
@@ -579,12 +601,12 @@ function makeWorld(){
     }else{
       const {rain:r,snow:s,fog:f}=weather;
       if(route===2)landscapes[route].userData.shanghai(weatherTime,car,bots);
-      else landscapes[route].userData.obstacle?.(car,inMenu||watching);
+      else landscapes[route].userData.obstacle?.(car,inMenu||watching||!!film);
       const cloud=.94*r+.87*s+f;
-      scene.fog.density=[.005,.006,.00195,.007,.00255][route]+(route===2?.00079:.012)*r+.018*s+.034*f;
+      scene.fog.density=[.005,.006,.00195,.007,.00255,.0027][route]+(route===2?.00079:.012)*r+.018*s+.034*f;
       hazeColor.set(route===2?0x212735:0xb9c5ce);
       if(route!==2)hazeColor.lerp(snowHaze,s);
-      scene.fog.color.set([0xbcd1dc,0xffbf90,0x161e32,0xe6f5ff,0xc7d6e3][route]).lerp(hazeColor,cloud);
+      scene.fog.color.set([0xbcd1dc,0xffbf90,0x161e32,0xe6f5ff,0xc7d6e3,0xe8c3af][route]).lerp(hazeColor,cloud);
       const sky=terrain.sky.material.uniforms;
       sky.cloud.value=cloud;sky.mistColor.value.copy(scene.fog.color);
       landscapes[route].userData.snowDepth.value=s;
@@ -592,9 +614,9 @@ function makeWorld(){
       road.roughness=.76-.49*r-.11*f+.1*s;
       road.normalScale.setScalar(.77-.38*r-.22*s);
       road.color.setScalar(1-.27*r-.09*f);
-      sun.color.set([0xffebca,0xffc287,0x9eb3db,0xd3eaff,0xffe3b9][route]);
+      sun.color.set([0xffebca,0xffc287,0x9eb3db,0xd3eaff,0xffe3b9,0xffd199][route]);
       sun.color.lerp(hazeColor,.53*cloud);
-      sun.intensity=[3.58,4.2,.85,3.1,3.95][route]*(1-.61*cloud);
+      sun.intensity=[3.58,4.2,.85,3.1,3.95,3.72][route]*(1-.61*cloud);
     }
     const show=inMenu||garage;
     const inside=!show&&viewMode===cockpitView;
@@ -616,13 +638,19 @@ function makeWorld(){
       m.paint.color.set(i?b.color:tune.paint);
       m.paint.envMapIntensity=garage?1.08:route===2?1.49:.82;
       const braking=garage?garageLights===2:b.motion.braking;
-      const night=garage?garageLights!==0:(route===2||weather.fog+weather.rain+weather.snow>.58);
+      const night=film?.index===7?film.t>4.7:garage?garageLights!==0:(route===2||weather.fog+weather.rain+weather.snow>.58);
       m.animate(b,show,night,inside&&i===0);
       m.lights.emissiveIntensity=braking?5.8:night?1.14:.09;
       const flare=show||inside&&!i?0:b.boostFx;
       m.exhaust(b,flare,weatherTime,night);
       m.tailGlow=braking?.49:night?.155:0;
     });
+    if(typeof wildPets!=="undefined"){
+      const visible=!film&&(show||viewMode<2||aerial||!!playback?.tv);
+      (showRoadPet??=wildPets.attach(T,scene))(
+        {model:selected,steer:show?0:car.motion.steering},root,weatherTime,reducePetMotion.matches,current,visible
+      )
+    }
     marks.visible=!show;
     // A return to the results screen stays paused, but the demonstration
     // driver's smoke and tyre marks must still be cleared.
@@ -655,7 +683,9 @@ function makeWorld(){
     if(garage&&orbit.auto)orbit.angle+=elapsed*.155;
     const h=show?(garage?orbit.angle:track.at(0).h+2.34+.22*Math.sin(performance.now()*.00036)):
       viewMode>=2?track.at(car.s).h+car.angle+car.slip:follow;
-    if(inside){
+    if(film){
+      filmCamera(camera,root.position,car);
+    }else if(inside){
       current.driverEye.getWorldPosition(camera.position);
       current.driverEye.getWorldQuaternion(camera.quaternion);
     }else if(!show&&!watching&&playback?.tv){

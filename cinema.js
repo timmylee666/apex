@@ -42,10 +42,11 @@ function compositor(T,renderer,scene,camera){
     uniform sampler2D image,depthMap,bloom,glass;
     uniform bool wet;
     uniform vec2 px;
+    uniform vec2 clipPlane;
     uniform float speed,exposure,night,full,ultra;
     uniform vec3 grade;
     float distanceAt(vec2 p){
-      return .08/(1.-texture2D(depthMap,p).r*(1.-.08/850.));
+      return clipPlane.x/(1.-texture2D(depthMap,p).r*(1.-clipPlane.x/clipPlane.y));
     }
     float brightness(vec3 c){
       float l=dot(c,vec3(.2126,.7152,.0722));
@@ -135,15 +136,15 @@ function compositor(T,renderer,scene,camera){
       gl_FragColor=vec4(clamp(c,0.,1.),1.);
       #include <colorspace_fragment>
       gl_FragColor.rgb+=(noise2(gl_FragCoord.xy)-.5)/255.;
-    }`,{glass,wet:false,image:frame.texture,depthMap:frame.depthTexture,bloom:blur.texture,px,ultra:0,speed:0,night:0,full:1,exposure:1,grade:new T.Vector3()});
+    }`,{clipPlane:new T.Vector2(),glass,wet:false,image:frame.texture,depthMap:frame.depthTexture,bloom:blur.texture,px,ultra:0,speed:0,night:0,full:1,exposure:1,grade:new T.Vector3()});
   const size=new T.Vector2();
   function draw(material,dest){
     quad.material=material;renderer.setRenderTarget(dest);renderer.render(quadScene,screen);
   }
   let previous=-1;
-  return function composite(show){
+  return function composite(show,view=scene,lens=camera,driver=null){
     windshield.composited=supported&&quality!==0;
-    if(!supported||quality===0){renderer.render(scene,camera);return}
+    if(!supported||quality===0){renderer.render(view,lens);return}
     renderer.getDrawingBufferSize(size);
     const w=size.x,h=size.y;
     if(frame.width!==w||frame.height!==h||previous!==quality){
@@ -152,12 +153,13 @@ function compositor(T,renderer,scene,camera){
       frame.setSize(w,h);light.setSize(Math.ceil(w/4),Math.ceil(h/4));blur.setSize(light.width,light.height);
       px.set(1/w,1/h);
     }
-    renderer.setRenderTarget(frame);renderer.render(scene,camera);
+    renderer.setRenderTarget(frame);renderer.render(view,lens);
     const g=glow.uniforms;
     g.source.value=frame.texture;g.extract.value=true;step.set(1/light.width,0);draw(glow,light);
     g.source.value=light.texture;g.extract.value=false;step.set(0,1/light.height);draw(glow,blur);
     const u=color.uniforms;
-    u.wet.value=windshield.wet;
+    u.clipPlane.value.set(lens.near,lens.far);
+    u.wet.value=!driver&&windshield.wet;
     if(windshield.dirty){
       const {width,height}=windshield.layer;
       if(width!==glassWidth||height!==glassHeight){
@@ -168,8 +170,12 @@ function compositor(T,renderer,scene,camera){
     u.ultra.value=Number(quality===3);
     u.speed.value=show||paused?0:(clamp((car.v-22)/52,0,1)+.46*car.boostFx*clamp(car.v/34,0,1))*(quality===3?.54:1);
     u.night.value=Number(!garage&&route===2);u.full.value=Number(quality>=2);
-    u.exposure.value=garage?1.15:[1.06,1.12,1.19,1.08,1.04][route];
-    u.grade.value.set(...[[1.04,1.01,.99],[1.04,1,.96],[1,.99,1.035],[.99,1.02,1.08],[1.035,1.01,.975]][garage?0:route]);
+    u.exposure.value=garage?1.15:[1.06,1.12,1.19,1.08,1.04,1.07][route];
+    u.grade.value.set(...[[1.04,1.01,.99],[1.04,1,.96],[1,.99,1.035],[.99,1.02,1.08],[1.035,1.01,.975],[1.04,1,.98]][garage?0:route]);
+    if(driver){
+      u.speed.value=paused?0:clamp((Math.abs(driver.v)-31)/55,0,1)*.45;
+      u.night.value=0;u.exposure.value=1.06;u.grade.value.set(1.035,1.012,1.0);
+    }
     draw(color,null);
   };
 }

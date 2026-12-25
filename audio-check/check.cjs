@@ -1,7 +1,7 @@
 // Offline Web Audio smoke test. Run from the game folder with node audio-check/check.cjs.
 const fs=require("node:fs"),vm=require("node:vm"),assert=require("node:assert/strict");
 const {OfflineAudioContext}=require("node-web-audio-api");
-const {fresh,grid,newEvent}=require("../sim");
+const {fresh,grid,newEvent,routes}=require("../sim");
 const ctx=new OfflineAudioContext(2,14*44100,44100);
 const car=fresh(),bot=grid()[1],session=newEvent("circuit");
 const state={Float32Array,car,bots:[bot],config:{width:13},session,mode:"circuit",best:0,document:{hidden:false},
@@ -11,6 +11,7 @@ const state={Float32Array,car,bots:[bot],config:{width:13},session,mode:"circuit
 const sound=vm.runInNewContext(fs.readFileSync("sound.js","utf8")+";createSound",state)(ctx);
 function tick(frame){
   const t=frame/60;
+  if(t<3)state.route=Math.floor(t*routes.length/3);
   session.elapsed=t;
   car.v=Math.min(45,12+8*t);
   car.boosting=t>=1&&t<2.6;
@@ -46,6 +47,7 @@ for(const channel of data.channelData){
   const stats=levels(channel,0,12);
   console.log(stats);
   assert(stats.rms>.005&&stats.peak<1);
+  for(let i=0;i<routes.length;i++)assert(levels(channel,(i+.5)*3/routes.length,.1).rms>.005,routes[i].name);
   assert(levels(channel,11.1,.35).rms>.005);
   assert(levels(channel,12.2,.15).rms<.001);
   assert(levels(channel,12.6,.15).rms>.005);
@@ -58,6 +60,6 @@ assert(levels(right,6.6,.1).rms>levels(left,6.6,.1).rms);
 data.length=12*44100;
 data.channelData=data.channelData.map(channel=>channel.slice(0,data.length));
 const bytes=await require("web-audio-engine").encoder.encode(data,{bitDepth:16});
-fs.writeFileSync("APEX-SFX.wav",Buffer.from(bytes));
+if(!process.argv.includes("--no-export"))fs.writeFileSync("APEX-SFX.wav",Buffer.from(bytes));
 }
 render().catch(e=>{console.error(e);process.exitCode=1});

@@ -41,7 +41,7 @@ function terrainArt(T,renderer,scene){
     const key=zone+":"+tier;
     if(previous===key)return;
     previous=key;
-    active=new Set(tier>=2?["aerial_asphalt_01","concrete_wall_007",
+    active=new Set(tier>=2?zone==="wild"?["aerial_asphalt_01","forest_ground_04"]:["aerial_asphalt_01","concrete_wall_007",
       ...(zone===2?[]:["rock_boulder_dry"]),...(zone===0?["forest_ground_04"]:zone===3?["snow_02"]:[])]:[]);
     for(const [name,entry] of levels){
       if(!active.has(name)){
@@ -202,6 +202,6 @@ function terrainArt(T,renderer,scene){
       const m=new T.Mesh(g,mat);m.receiveShadow=true;group.add(m);
     }
   }
-  return {surface,nightPlate,concrete,detail,sky,setSky,ridge,boulder,undergrowth,get revision(){return revision}};
+  return {surface,skyTexture,nightPlate,concrete,detail,sky,setSky,ridge,boulder,undergrowth,get revision(){return revision}};
 }
 

@@ -1,0 +1,31 @@
+#petsEntry{display:block;width:100%;text-align:left;background:#142838;border:1px solid #608398;color:#ffda84;padding:10px 14px;border-radius:7px;margin:0 0 7px;font:bold 14px system-ui;cursor:pointer}
+#petsEntry span{float:right;font-size:12px}
+#petsDialog{box-sizing:border-box;width:min(565px,96vw);max-height:93dvh;overflow:auto;background:radial-gradient(ellipse at top right,#224967,#0b182a 67%);border:1px solid #6b94ac80;border-radius:20px;padding:clamp(13px,3vw,24px);color:#effaff;box-shadow:0 28px 100px #0009;font:14px system-ui;overscroll-behavior:contain}
+#petsDialog::backdrop{background:#020910bd}
+#petsDialog .petTop,#petsDialog .petShowcase,.petWallet{display:flex;align-items:center;justify-content:space-between;gap:10px}
+#petsDialog h2{font-size:23px;margin:3px 0}
+#petsDialog small,#petsDialog em{font:700 11px system-ui;color:#75efd9;letter-spacing:.09em}
+#petsDialog button{border-radius:10px;cursor:pointer;border:1px solid #7299ad50;background:#172d43;color:inherit;min-height:36px;font:700 14px system-ui}
+#petsDialog #petClose{font-size:22px;width:38px;padding:0;height:38px}
+#petsDialog .petShowcase{justify-content:center;margin:15px 0;padding:12px;background:linear-gradient(115deg,#22606677,#1b243f);border-radius:14px}
+.petHero{width:24%;max-width:105px;filter:drop-shadow(0 6px 14px #80ffdb33)}
+#petsDialog svg{display:block;width:100%}
+#petsDialog b{font:750 16px system-ui;color:#fff}
+#petsDialog p,.petHint{color:#b3cbdc;font-size:12px;line-height:1.6;margin:6px 0}
+.petWallet{color:#ffd276}
+#petsDialog #petDraw{background:#ffcf72;color:#352110;padding:9px 14px}
+#petsDialog #petDraw:disabled{opacity:.56;cursor:default}
+.petHint{margin:14px 0 9px}
+.petGrid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
+#petsDialog .petGrid button{padding:5px 0 7px;font-size:clamp(10px,2.65vw,12px)}
+.petGrid svg{max-width:58px;margin:0 auto 3px}
+#petsDialog .petGrid button:disabled{cursor:default;background:#0a1628a6;color:#9bb1c4}
+.petGrid button:disabled svg{opacity:.77;max-width:46px}
+#petsDialog .petGrid button[aria-pressed=true]{background:#12494b;border-color:#72f6c7;color:#97ffea}
+#petsDialog button:enabled:hover{border-color:white}
+@media(prefers-reduced-motion:no-preference){
+.petShake{animation:petShake .18s ease-in-out 5}
+.petReveal{animation:petReveal .54s ease-out}
+@keyframes petShake{25%{transform:rotate(14deg)}75%{transform:rotate(-14deg)}}
+@keyframes petReveal{0%{transform:scale(.15);filter:brightness(3)}60%{transform:scale(1.18)}}
+}

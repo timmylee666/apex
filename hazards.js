@@ -31,6 +31,58 @@ function buildObstacle(T,parent,point,art,event){
     lamp.rotation.y=.4;
   }
   const pivot=new T.Group();moving.add(pivot);
+  if(kind==="cargo"){
+    const guides=parent.children.filter(o=>o.userData.guide);
+    const orange=matte(0xba3818),edge=matte(0x802711),white=glow(0xffe2a2);
+    const pieces=[];
+    function panel(mat,x,y,z,w,h,d){pieces.push([mat,x,y,z,w,h,d])}
+    panel(orange,0,1.4,0,9.2,2.76,2.43);
+    for(let j=-17;j<=17;j++)panel(edge,j*.25,1.4,1.23,.095,2.59,.07);
+    for(const d of [-1,1]){
+      panel(edge,d*4.53,1.4,0,.16,2.84,2.51);
+      panel(edge,0,1.4+d*1.32,0,9.24,.16,2.52);
+      for(let i=0;i<3;i++){
+        panel(white,d*(3.86-i*.58),.34,1.28,.34,.14,.035);
+      }
+      mesh(root,box,steel,3.95+d*3,18,-1.25,.055,10.2,.055);
+    }
+    mesh(root,box,steel,3.95,13.04,-1.25,8.5,.33,1.92);
+    mesh(root,box,warning,3.95,13.04,-.25,8.45,.17,.09);
+    const ribs=new T.InstancedMesh(box,new T.MeshStandardMaterial({roughness:.68}),pieces.length);
+    const obj=new T.Object3D();
+    pieces.forEach(([mat,x,y,z,w,h,d],i)=>{
+      obj.position.set(x,y,z);obj.scale.set(w,h,d);obj.updateMatrix();
+      ribs.setMatrixAt(i,obj.matrix);ribs.setColorAt(i,mat.color);
+    });
+    ribs.castShadow=ribs.receiveShadow=true;pivot.add(ribs);
+    const decal=new T.MeshBasicMaterial({map:art.soft("#000000"),transparent:true,depthWrite:false});
+    const shadow=mesh(root,new T.PlaneGeometry(),decal,3.95,.034,-1.25,14,6,1);
+    shadow.rotation.x=-Math.PI/2;
+    const stripe=mesh(root,box,warning,3.95,.035,-1.25,9.3,.02,2.6);
+    const spray=new T.BufferGeometry(),pos=new T.Float32BufferAttribute(new Float32Array(48*3),3);
+    spray.setAttribute("position",pos);
+    const dust=new T.Points(spray,new T.PointsMaterial({map:art.soft("#ffffff"),size:2.5,color:0xc7b59c,transparent:true,depthWrite:false}));
+    dust.frustumCulled=false;root.add(dust);
+    return (driver,hidden)=>{
+      const distance=s-driver.s;
+      root.visible=!hidden&&distance<300&&distance> -65;
+      for(const guide of guides)guide.visible=root.visible&&distance<=180;
+      if(!root.visible)return;
+      const t=cargoTime(driver,event),height=cargoHeight(t);
+      pivot.position.set(3.95,height+.03,-1.25);
+      warning.color.setHex(0xff490a).multiplyScalar(1.8+1.35*Math.sin(driver.time*16));
+      stripe.visible=distance<180&&height>.08;
+      decal.opacity=.88-height*.066;
+      const a=t-.18-Math.sqrt(20/9.81);
+      dust.visible=a>=0&&a<1.15;
+      if(dust.visible){
+        dust.material.opacity=.68*(1-a/1.15);
+        for(let i=0;i<48;i++)pos.setXYZ(i,3.95+Math.sin(17*i)*(4.6+a),.1+a*(1+i%4)*.6,-1.25+(i%2?1:-1)*(1.3+a*(1+i%5)));
+        pos.needsUpdate=true;
+      }
+      root.updateMatrixWorld(true);
+    };
+  }
   if(tree){
     pivot.position.set(-8.9,0,0);
     const bark=matte(0x65371f),cut=matte(0xe7aa54),twig=matte(0x432612);

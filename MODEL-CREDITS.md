@@ -28,6 +28,10 @@ Both source GLBs from [Objaverse](https://huggingface.co/datasets/allenai/objave
 
 The game versions were rescaled, reoriented, quantized and grouped by material and axle. The RX-7 front wheels were straightened. Both use game materials, lighting, animated wheels and existing game cockpits. Keep these credits with redistributions. No endorsement is implied.
 
+## Bugatti Chiron
+
+[Buggati chiron](https://sketchfab.com/3d-models/buggati-chiron-1fd4e2b934844b3eb4b7a720522bd4bd) by [harrypotter44001](https://sketchfab.com/harrypotter44001). [Source GLB via Objaverse](https://huggingface.co/datasets/allenai/objaverse/resolve/main/glbs/000-008/1fd4e2b934844b3eb4b7a720522bd4bd.glb) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), as credited in the GLB. The game rescales, rotates and quantizes the geometry, splits the wheels for animation, replaces materials, and adds lighting, a grille insert and a plate. The Sport-inspired exterior uses replacement wheels, adjusted axle positions, two-tone materials, side trim, intake plenums, brake details and updated lamps. The cockpit comes from the game. No endorsement is implied.
+
 ## Mercedes-AMG C 63 S Coupé
 
 [Mercedes-AMG C 63 Coupe S (W205)](https://sketchfab.com/3d-models/mercedes-amg-c-63-coupe-s-w205-c8f54d07a4ca451ebc4a15f27a4230c3) by [GT Cars: Hyperspeed](https://sketchfab.com/Car2022). The [source glTF](https://github.com/ReloadDesigner/Car-Viewer-Test/blob/3c61e52a5243d730705ecffebebf91c5f9d012fa/public/models/mercedes/c-class/c63/c63_amg/c63_amg.gltf) declares [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Geometry reoriented, rescaled, quantized and grouped for animated steering and wheels. Original textures replaced by game materials. The driving view uses an existing game cockpit. No endorsement is implied.

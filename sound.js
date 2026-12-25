@@ -7,7 +7,8 @@ const voices=[
   {label:"双涡轮 V8",cyl:8,idle:965,limit:8450,gears:[21,32,44,56,70,84,101],body:[.52,.79,.21,1,.31,.38,.13,.19],bite:1720,pipe:380,pop:.39},
   {label:"自然吸气 V10",cyl:10,idle:930,limit:8700,gears:[20,31,43,55,67,80,94],body:[.18,.32,.14,.28,1,.24,.13,.38,.21,.71],bite:3580,pipe:920,pop:.42},
   {label:"双转子涡轮",cyl:4,idle:975,limit:8100,gears:[16,26,38,51,66],body:[.17,.32,.15,1,.21,.38,.13,.72,.11,.28,.09,.42],bite:2850,pipe:610,pop:.58},
-  {label:"AMG 低沉双涡轮 V8",cyl:8,idle:815,limit:7200,gears:[17,27,39,51,63,77,91],body:[.85,.68,.31,1,.43,.26,.16,.28],bite:1450,pipe:315,pop:.48}
+  {label:"AMG 低沉双涡轮 V8",cyl:8,idle:815,limit:7200,gears:[17,27,39,51,63,77,91],body:[.85,.68,.31,1,.43,.26,.16,.28],bite:1450,pipe:315,pop:.48},
+  {label:"四涡轮 W16",cyl:16,idle:810,limit:6800,gears:[24,39,54,70,86,103,118],body:[.62,.46,.18,.7,.19,.25,.1,1,.12,.17,.06,.29,.09,.13,.05,.34],bite:1880,pipe:330,pop:.42}
 ];
 
 // The dashboard and engine share the same shift points, including downshift hysteresis.
@@ -90,7 +91,7 @@ function createSound(ctx){
       event(out,"sine",hz*2,hz*2,level*.21,.14,0,i*spacing);
     });
   }
-  let lastBoost=false,readyArmed=false,lastLap=0,lastSecond=null;
+  let lastBoost=false,readyArmed=false,lastLap=0,lastSecond=null,lastCargo=0;
   let lastJet=-1,passHistory=new WeakMap(),lastResult;
   function raceCues(t,reset){
     const remaining=mode==="knockout"?session.cut-session.elapsed:
@@ -100,6 +101,18 @@ function createSound(ctx){
       lastBoost=car.boosting;lastJet=-1;readyArmed=false;
       lastLap=car.lap;lastSecond=second;passHistory=new WeakMap();
     }
+    const cargo=car.cargoCue||0;
+    if(!reset&&cargo>lastCargo){
+      if(cargo===1){
+        event(mix,"sine",910,760,.12,.21,.32);
+        event(mix,"sine",910,760,.12,.21,.32,.32);
+      }else{
+        event(mix,"triangle",114,35,.47,.56,.44);
+        event(mix,"noise",2600,170,.47,.52,.44);
+        event(mix,"sine",395,345,.074,.47,.44,.08);
+      }
+    }
+    lastCargo=cargo;
     if(car.boosting!==lastBoost&&t-lastJet>.12){
       if(car.boosting){
         event(mix,"triangle",155,47,.27,.26);
@@ -232,15 +245,20 @@ function createSound(ctx){
   const bedL=noise(ambience,300,.85,-.78),bedR=noise(ambience,300,.85,.78);
   const gust=noise(ambience,800,4),rain=noise(ambience,4800,.65),spray=noise(mix,2800);
   let next=0,previousCar,previousModel=-1,previousZone=-1,previousHit=0,previewStart=-10;
+  // Bed gain and frequency, wind gain and frequency, engine reflections.
+  const outdoor=[.068,520,.015,760,.045];
+  const environments=[outdoor,[.14,295,.081,420,.26],[.103,165,.012,170,.13],
+    [.134,390,.092,940,.064],[.087,182,.021,355,.12],[.095,205,.019,380,.17]];
+  const indoor=[.025,160,0,200,.19];
   function scene(zone,t,speed){
     const swell=.67+.21*Math.sin(t*.69)+.12*Math.sin(t*1.71);
-    const base=[.068,.14,.103,.134,.025][zone],hz=[520,295,165,390,160][zone];
+    const [base,hz,wind,windHz,reflection]=garage?indoor:(environments[zone]??outdoor);
     bedL(base*swell,hz*(.92+.15*swell));bedR(base*(1.32-.6*swell),hz*1.18);
-    gust([.015,.081,.012,.092,0][zone]*swell,[760,420,170,940,200][zone]*(.84+swell*.29));
-    rain(zone===4?0:.083*weather.rain);
-    cold(zone===4?0:weather.snow*.094*swell,830+220*swell);
+    gust(wind*swell,windHz*(.84+swell*.29));
+    rain(garage?0:.083*weather.rain);
+    cold(garage?0:weather.snow*.094*swell,830+220*swell);
     spray(speed*(weather.rain*.14+weather.snow*.083),weather.snow>.5?1420:2800);
-    set(echo.gain,[.045,.26,.13,.064,.19][zone],.2);
+    set(echo.gain,reflection,.2);
     if(t<next)return;
     const side=Math.random()*1.6-.8;
     next=t+3+Math.random()*5;
@@ -260,7 +278,7 @@ function createSound(ctx){
     }
   }
   function update(){
-    const t=time(),zone=garage?4:route,reset=previousModel!==selected||previousCar!==car||previousZone!==zone;
+    const t=time(),zone=garage?-1:route,reset=previousModel!==selected||previousCar!==car||previousZone!==zone;
     const racing=!garage&&!inMenu,preview=t-previewStart;
     const finished=racing&&session.done;
     const live=!document.hidden&&(!racing||!paused||finished)&&!muted;
@@ -270,7 +288,8 @@ function createSound(ctx){
       previousCar=null;
       return;
     }
-    set(trackBus.gain,finished?0:1,.015);
+    const pictureCar=typeof film!=="undefined"&&film?.vehicle;
+    set(trackBus.gain,finished?0:pictureCar&&film.scene==="air"?.08:1,.04);
     set(results.gain,finished?1:0,.01);
     if(finished){
       if(lastResult!==session){
@@ -282,22 +301,24 @@ function createSound(ctx){
       return;
     }
     if(reset){next=t+.55;previousHit=0;previewStart=-10}
-    const v=racing?car.v:0,speed=Math.min(1,v/65);
+    const v=pictureCar?pictureCar.v:racing?car.v:0,speed=Math.min(1,v/65);
     scene(zone,t,speed);
-    if(racing)raceCues(t,reset);
+    if(racing&&!pictureCar)raceCues(t,reset);
+    const deliveryRev=pictureCar&&film.scene==="wake"?Math.sin(Math.PI*film.u)**4*.72:0;
     const rev=garage&&!reset&&preview<2.6?Math.min(1,preview/.78)*Math.exp(-Math.max(0,preview-.91)*2.72):0;
     nitroJet(racing&&!paused?car.boostFx*.22:0,1250+speed*1200);
-    const load=racing?Number(!!(keys.w||keys.shift)&&!keys.s):preview<.94?rev:0;
+    const load=pictureCar?Math.min(.45,v/45):racing?Number(!!(keys.w||keys.shift)&&!keys.s):preview<.94?rev:0;
     const spec=voices[selected];
     let fraction=0,leftSkid=0,rightSkid=0,leftJet=0,rightJet=0;
     for(let i=0;i<engines.length;i++){
       if(i===selected&&(garage||racing)){
-        fraction=engines[i](v,load,true,0,0,1,garage?spec.idle+rev*(spec.limit*.94-spec.idle):null,reset);
+        fraction=engines[i](v,load,true,0,0,1,garage||deliveryRev?spec.idle+(deliveryRev||rev)*(spec.limit*.94-spec.idle):null,reset);
       }else if(i!==selected&&racing){
-        const b=bots.find(b=>b.id===i);
+        const b=(pictureCar?film.cast:bots).find(b=>b.id===i);
         if(!b){engines[i](0,0,false,Infinity,0,1,null,true);continue}
-        const z=gap(car,b),x=b.x-car.x,d=Math.hypot(z,x);
-        passBy(b,z,x,t);
+        const listener=pictureCar||car;
+        const z=gap(listener,b),x=b.x-listener.x,d=Math.hypot(z,x);
+        if(!pictureCar)passBy(b,z,x,t);
         const tire=clamp((Math.abs(b.slip)-.11)*4,0,1)*clamp(1-d/45,0,1)**2;
         const pan=clamp(x/5,-1,1);
         const jet=b.boostFx*clamp(1-d/55,0,1)**2;
@@ -313,7 +334,7 @@ function createSound(ctx){
     jetLeft(leftJet*.16);jetRight(rightJet*.16);
     rivalLeft(leftSkid*dryVolume);
     rivalRight(rightSkid*dryVolume);
-    turbo(selected===3||selected===5||selected===6?load*fraction*.23:0,1500+fraction*2650);
+    turbo(selected===3||selected===5||selected===6||selected===7?load*fraction*.23:0,1500+fraction*2650);
     const edge=Math.abs(car.x)-config.width/2;
     const slide=racing?clamp(Math.max(Math.abs(car.slip)*1.48,keys[" "]?.58:0,keys.s?.17:0),0,1)*Math.min(1,v/12):0;
     driftSound(t,v,racing,reset);
@@ -330,5 +351,63 @@ function createSound(ctx){
     }
     previousModel=selected;previousCar=car;previousZone=zone;previousHit=car.hit;
   }
-  return {update,preview(){previewStart=time()},silence(){set(volume.gain,0,.012)}};
+  // Local Sound clips share the race mixer, limiter and user volume.
+  let gridClips;
+  const activeGrid=new Set();
+  function loadGrid(){
+    if(gridClips||typeof fetch!=="function")return;
+    gridClips={};
+    for(const name of ["cue","rush"]){
+      fetch("wild-start-"+name+".wav").then(r=>{
+        if(!r.ok)throw Error(r.status);
+        return r.arrayBuffer()
+      }).then(bytes=>ctx.decodeAudioData(bytes)).then(buffer=>gridClips[name]=buffer)
+        .catch(e=>console.warn("Start sound unavailable",name,e))
+    }
+  }
+  function stopGrid(){
+    for(const src of activeGrid)src.stop();
+    activeGrid.clear()
+  }
+  function gridCue(beat,final){
+    if(muted||document.hidden||!gridClips)return;
+    function play(name,rate,level){
+      const buffer=gridClips[name];if(!buffer)return;
+      const src=ctx.createBufferSource(),out=gain(mix,level);
+      src.buffer=buffer;src.playbackRate.value=rate;src.connect(out);
+      activeGrid.add(src);
+      src.onended=()=>{activeGrid.delete(src);src.disconnect();out.disconnect()};
+      src.start()
+    }
+    if(beat===0)play("rush",final?.74:1.04,.92);
+    else if(beat===4){play("cue",1.27,.56);play("rush",1.26,.9)}
+    else play("cue",.88,.42)
+  }
+  function filmCue(cue,ending){
+    if(muted||document.hidden)return;
+    const bus=ending?results:mix;
+    const fx=(...args)=>event(bus,...args);
+    switch(cue){
+      case "knock":
+        for(const delay of [.35,.68,1.24]){
+          fx("noise",1100,430,.18,.065,-.32,delay);
+          fx("sine",380,188,.21,.14,-.32,delay);
+        }break;
+      case "radio":case "static":
+        fx("noise",1800,3500,.1,cue==="radio"?.16:.72);
+        fx("sine",880,880,.042,.09,0,.06);break;
+      case "paper":fx("noise",4500,1200,.08,.44);break;
+      case "wind":fx("noise",300,950,.09,2.8);break;
+      case "skid":case "brake":fx("noise",2400,650,.13,1.45);break;
+      case "land":fx("noise",480,80,.23,.5);fx("sine",107,44,.26,.47);break;
+      case "lights":case "go":fx("sine",cue==="go"?960:480,480,.09,.2);break;
+      case "ignition":fx("triangle",48,155,.1,.88);break;
+      case "low":fx("sine",98,49,.16,1.9);break;
+      case "soft":chime(bus,[329.63,246.94,164.81],.059,.38);break;
+      case "answer":chime(bus,[246.94,329.63],.076,.19);break;
+      case "start":chime(bus,[164.81,246.94,329.63],.076,.19);break;
+      case "final":chime(bus,[220,329.63,440,554.37],.082,.26);break;
+    }
+  }
+  return {update,filmCue,gridCue,loadGrid,stopGrid,preview(){previewStart=time()},silence(){stopGrid();set(volume.gain,0,.012)}};
 }

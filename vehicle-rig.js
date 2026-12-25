@@ -75,6 +75,7 @@ function vehicleRig(T,model,id,art,contact,distant){
   for(const part of model.steeringParts)steeringWheel.attach(part);
   const origin=.42;body.children.forEach(obj=>obj.position.y-=origin);
   body.position.y=origin;
+  model.bodyPivot=body;model.bodyOrigin=origin;
   const seat=new T.Group();body.add(seat);
   seat.position.set(id?-.36:-.345,-origin,id?0:.012);
   const cloth=new T.MeshStandardMaterial({color:0x141820,roughness:.84});
@@ -87,7 +88,7 @@ function vehicleRig(T,model,id,art,contact,distant){
     m.position.set(x,y,z);m.scale.set(a,b,c);parent.add(m);return m;
   }
   const neck=new T.Group();seat.add(neck);
-  neck.position.set(0,[.994,.912,.995,.95,.912,.995,.995][id],.094);
+  neck.position.set(0,[.994,.912,.995,.95,.912,.995,.995,.95][id],.094);
   oval(neck,helmet,0,0,0,.128,.144,.155);
   oval(neck,cloth,0,.009,-.032,.132,.073,.148);
   oval(neck,visor,0,.013,-.045,.128,.055,.141);
@@ -113,6 +114,7 @@ function vehicleRig(T,model,id,art,contact,distant){
   }
   // Subtle metallic grain in object coordinates so it moves with the panels.
   if(!distant){
+    if(id===7)paint.customProgramCacheKey=()=>"chiron-body";
     model.rainFilm={value:0};
     paint.onBeforeCompile=s=>{
       s.uniforms.rainFilm=model.rainFilm;
@@ -125,12 +127,13 @@ function vehicleRig(T,model,id,art,contact,distant){
         roughnessFactor+=closeRange*(grain-.5)*.066;
         diffuseColor.rgb*=1.+closeRange*(grain-.5)*.065;
         roughnessFactor-=.043*rainFilm;
+        ${id===7?chironFinish:""}
       `);
     };
   }
   const lamps=[];
   // Lens centres measured in the local space of each shell.
-  const [spacing,level,nose]=model.frontOptic=[[.676,.608,-1.858],[.711,.537,-1.892],[.677,.675,-1.773],[.693,.557,-1.902],[.652,.578,-1.885],[.604,.628,-1.841],[.686,.655,-2.135]][id];
+  const [spacing,level,nose]=model.frontOptic=[[.676,.608,-1.858],[.711,.537,-1.892],[.677,.675,-1.773],[.693,.557,-1.902],[.652,.578,-1.885],[.604,.628,-1.841],[.686,.655,-2.135],[.753,.622,-1.93]][id];
   const flare=document.createElement("canvas");flare.width=flare.height=128;
   const ctx=flare.getContext("2d"),falloff=ctx.createRadialGradient(64,64,0,64,64,64);
   for(const [r,a] of [[0,1],[.09,.85],[.23,.27],[.55,.074],[1,0]])falloff.addColorStop(r,"rgba(201,226,255,"+a+")");
@@ -144,7 +147,7 @@ function vehicleRig(T,model,id,art,contact,distant){
     lamp.scale.set(.63,.38,1);body.add(lamp);lamps.push(lamp);
     if(!distant){
       const light=oval(body,emitter,d*spacing,level-origin,nose,.032,.028,.026);
-      projectors.push(light);
+      if(id===7)light.visible=false;else projectors.push(light);
     }
   }
   const redSpill=new T.MeshBasicMaterial({map:art.soft("#ff1609"),transparent:true,depthWrite:false,blending:T.AdditiveBlending});
@@ -156,7 +159,7 @@ function vehicleRig(T,model,id,art,contact,distant){
   }
   const base=fleet[id].wheelbase;
   model.driverEye=new T.Object3D();
-  model.driverEye.position.set(0,[1.045,.993,1.07,1.026,.993,1.07,1.07][id],-.035);
+  model.driverEye.position.set(0,[1.045,.993,1.07,1.026,.993,1.07,1.07,1.026][id],-.035);
   model.driverEye.rotation.x=-.087;
   seat.add(model.driverEye);
   const instrument=distant||model.exteriorOnly?null:instrumentCluster(T,body,id,origin);
@@ -178,7 +181,7 @@ function vehicleRig(T,model,id,art,contact,distant){
     const x=eye.x/length,z=eye.z/length;
     for(const lamp of lamps){
       const facing=clamp(-z+Math.sign(lamp.position.x)*x*.54,0,1);
-      lamp.material.opacity=model.headGlow*facing*facing;
+      lamp.material.opacity=model.headGlow*facing*facing*(id===7?.34:1);
       lamp.visible=lamp.material.opacity>.001;
     }
     for(const halo of model.halos){
@@ -197,13 +200,13 @@ function vehicleRig(T,model,id,art,contact,distant){
     instrument?.(inside,b);
     if(model.glazed)model.glazed.visible=!inside;
     if(!exterior||inside){
-      neck.rotation.set(m.pitch*1.25,-m.steering*.72+b.slip*.38,-m.roll*1.6);      steeringWheel.rotation.z=wheelTurn(m.steering);      for(const {d,elbow,arm,glove,grip} of hands){        glove.quaternion.copy(steeringWheel.quaternion).multiply(grip);
+      neck.rotation.set(m.pitch*1.25,-m.steering*.72+b.slip*.38,-m.roll*1.6);      steeringWheel.rotation.z=wheelTurn(m.steering);      for(const {d,elbow,arm,glove,grip} of hands){        glove.quaternion.copy(steeringWheel.quaternion).multiply(grip);
         glove.position.set(d*(id?.144:.163),0,0).applyQuaternion(glove.quaternion)
           .add(steeringWheel.position).sub(seat.position);
         wrist.set(d*.007,-.021,.077).applyQuaternion(glove.quaternion).add(glove.position);
         arm.position.copy(wrist);
         arm.quaternion.setFromUnitVectors(axis,direction.subVectors(elbow,wrist).normalize());
-        arm.scale.z=elbow.distanceTo(wrist);      }
+        arm.scale.z=elbow.distanceTo(wrist);      }
     }
     for(const w of wheels){
       const front=w.position.z<0,side=w.position.x>0?1:-1;

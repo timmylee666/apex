@@ -2,7 +2,7 @@
 const assert=require("node:assert/strict");
 const {hazards,fresh,step,selectTrack,setClimate,grid,race}=require("./sim");
 const dt=1/120;
-for(const zone of [0,1,3]){
+for(const zone of [0,1,3,5]){
   selectTrack(zone);
   const h=hazards[zone];
   for(const weather of [0,2,3]){

@@ -89,7 +89,11 @@ function road(car,inside){
       const u=clamp(Math.max((car.hazardAge||0)/1.55,(96-hazard.s+car.s)/66),0,1);
       const rise=(1-u)*9*k;
       box("#29ffc9",x+hazard.side*4*k-k,y-k*.15,2*k,.16*k);
-      if(tree){
+      if(hazard.kind==="cargo"){
+        const base=y-cargoHeight(cargoTime(car,hazard))*k;
+        box("#a73617",x0-4.6*k,base-2.8*k,9.2*k,2.8*k);
+        for(let j=-8;j<=8;j++)box("#682411",x0+j*k*.5,base-2.7*k,.1*k,2.6*k);
+      }else if(tree){
         g.save();g.translate(x-8.9*k,y);g.rotate(-1.49*u);
         box("#754423",-.56*k,-9.4*k,1.12*k,9.4*k);
         poly("#20542d",-1.7*k,-5*k,0,-9.4*k,1.7*k,-5*k);g.restore();
@@ -131,7 +135,8 @@ const gaugeStyles=[
   {accent:"#ff932f",name:"P1",segments:true},
   {accent:"#5dceff",name:"R8",segments:true},
   {accent:"#ffb24a",name:"RX-7",segments:false},
-  {accent:"#43ebca",name:"AMG",segments:true}
+  {accent:"#43ebca",name:"AMG",segments:true},
+  {accent:"#54bcff",name:"W16",segments:false}
 ];
 function gaugeArc(ctx,r,a,b,color,width){
   ctx.beginPath();ctx.arc(0,0,r,a,b);ctx.strokeStyle=color;ctx.lineWidth=width;ctx.stroke();
@@ -407,6 +412,10 @@ function hud(){
       label(ready?(touch?"按住油门准备":"按住 W 或 ↑ 准备"):lights?"保持油门  ·  "+lights:"出发！",cx,cy+26,20,"white","center");
     }else{
       const x=w-208;
+      if(session.storyRadio&&session.noticeUntil>session.elapsed){
+        box(dark,w/2-140,h*.32,280,38);
+        label(session.notice,w/2,h*.32+25,16,"white","center");
+      }
       box(dark,x,24,202,79);
       const rival=bots[0];
       for(const [i,b] of [car,rival].entries()){
@@ -425,7 +434,7 @@ function hud(){
   }
   label(solo?(drift?"漂移":"计时"):"P"+rank+" / "+(ko?bots.length+1:4),14,155,17);
   label(mode==="trial"?Math.floor(car.s/track.n*100)+"% 完成":"漂移   "+Math.floor(car.score),93,154,15,Math.abs(car.slip)>.14?accent:"white");  g.save();g.translate(w-115,102);g.scale(.28,-.28);
-  const mapScale=route===2?.43:route===4?.5:1,center=route===2?-33:route===4?25:210;
+  const mapScale=route===5?.53:route===2?.43:route===4?.5:1,center=route===5?-16:route===2?-33:route===4?25:210;
   if(mapTrack!==track){
     mapTrack=track;mapPath=new Path2D();
     for(let i=0;i<track.n;i+=5){
@@ -477,7 +486,8 @@ function hud(){
   if(car.hit||car.off||(!session.elapsed&&w>810)||session.noticeUntil>session.elapsed||ko&&remaining<6||mode==="open"&&car.last&&car.time<4){
     const msg=car.hit?"碰撞减速":car.off?"驶离赛道":session.noticeUntil>session.elapsed?session.notice:ko&&remaining<6?(rank>bots.length?"末位危险 · ":"淘汰倒计时 ")+Math.ceil(remaining):car.last?"上一圈  "+format(car.last):touch?"按住油门起步":"按 W 或 ↑ 起步";
     const y=touch&&w<810?262:32;
-    box(dark,w/2-105,y,210,42);label(msg,w/2,y+27,17,"white","center");
+    const noticeWidth=session.storyRadio&&session.noticeUntil>session.elapsed?290:210;
+    box(dark,(w-noticeWidth)/2,y,noticeWidth,42);label(msg,w/2,y+27,17,"white","center");
   }
   g.restore();
 }
@@ -517,7 +527,7 @@ function draw(demo=null){
     else vehicle(keys.s||keys[" "],car,garage||inMenu?null:driftRewards.effect,session.elapsed);
     label("兼容模式 · WebGL 不可用",18,H-4,12);
   }
-  if(demo)return;
+  if(demo||film)return;
   if(windshield.wet&&!windshield.composited)g.drawImage(windshield.layer,0,0,W,H);
   if(!garage&&!inMenu&&!session.done&&!(playback&&(playback.tv||viewMode===heliView)))hud();
 }
