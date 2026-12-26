@@ -73,6 +73,7 @@ function buildExterior(T,id,paint,lights){
       support.position.set(.488*d,.898,1.963);support.rotation.x=.13;shell.add(support);
     }
   }
+  if(id===8)detailR35(T,shell,pivots,palette);
   const offset=new T.Vector3(0,-.42,0);
   let steering;
   return {root,shell,update(m,wheels,night){
@@ -92,7 +93,7 @@ function buildExterior(T,id,paint,lights){
 // Cut the dashboard shell only after finishCar has consumed the baked shading.
 // Reuse exterior vertex buffers so hood details and paint follow the selected car.
 function fitDriverHood(T,cabin,exterior,id){
-  const cut=[0,-1.19,-.96,-1.19,-1.15,-.94,-.91,-1.16][id];
+  const cut=[0,-1.19,-.96,-1.19,-1.15,-.94,-.91,-1.16,-1.02][id];
   function subset(geometry,front,painted=false){
     const p=geometry.attributes.position,src=geometry.index?.array;
     if(!src)return front?null:geometry;
@@ -103,7 +104,7 @@ function fitDriverHood(T,cabin,exterior,id){
       // Long interior triangles can reach beyond the hood cut while their
       // other corners extend all the way into the driver's seat.
       const rear=Math.max(p.getZ(a),p.getZ(b),p.getZ(c));
-      const boundary=id===6?-2.02:cut+(painted?.09:-.11);
+      const boundary=id===6||id===8?-2.02:cut+(painted?.09:-.11);
       if(front?rear<boundary:z>=cut)out.push(a,b,c);
     }
     if(!out.length)return null;
@@ -121,7 +122,7 @@ function fitDriverHood(T,cabin,exterior,id){
   }
   for(const part of exterior.shell.children){
     if(!part.isMesh||part.material.transparent||part.position.z>0)continue;
-    if(id===6&&part.material!==exterior.paint)continue;
+    if((id===6||id===8)&&part.material!==exterior.paint)continue;
     const geo=subset(part.geometry,true,part.material===exterior.paint);
     if(!geo)continue;
     const hood=new T.Mesh(geo,part.material===exterior.paint?cabin.paint:part.material);
@@ -130,17 +131,17 @@ function fitDriverHood(T,cabin,exterior,id){
   }
   // Continuous matte scuttle between the dashboard and imported panels.
   const sill=new T.PlaneGeometry(1.62,1,48,8),pos=sill.attributes.position;
-  const height=[0,.772,.882,.767,.774,.838,.918,.759][id];
+  const height=[0,.772,.882,.767,.774,.838,.918,.759,.934][id];
   for(let i=0;i<pos.count;i++){
     const x=pos.getX(i),v=pos.getY(i)+.5,q=x*x;
     pos.setXYZ(i,x,.795+(height-.795)*v-.043*q+.009*Math.sin(Math.PI*v),
-      -.54+([2,5,6].includes(id)?-.38+.09*q:cut-.18+.15*q+.54)*v);
+      -.54+([2,5,6,8].includes(id)?-.38+.09*q:cut-.18+.15*q+.54)*v);
   }
   sill.computeVertexNormals();
   cabin.root.add(new T.Mesh(sill,new T.MeshStandardMaterial({color:0x16191e,roughness:.92,side:T.DoubleSide})));
-  if([2,5,6].includes(id)){
+  if([2,5,6,8].includes(id)){
     const panel=new T.PlaneGeometry(1.66,1,64,24),p=panel.attributes.position;
-    const crown=id===6?.904:id===2?.849:.797;
+    const crown=id===8?.924:id===6?.904:id===2?.849:.797;
     for(let i=0;i<p.count;i++){
       const x=p.getX(i),v=p.getY(i)+.5;
       const ridge=Math.exp(-((Math.abs(x)-.52)**2)/.002);

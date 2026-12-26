@@ -47,7 +47,7 @@ function createDriftRewards(){
     return b;
   });
   function refresh(message){
-    for(const b of entries)b.textContent="漂移特效　 /　抽奖 "+tickets+" 次　›";
+    for(const b of entries)if(b.querySelector("span"))b.querySelector("span").textContent="抽奖 "+tickets+" 次";else b.textContent="漂移特效　 /　抽奖 "+tickets+" 次　›";
     $("#driftProgress").textContent="已收集 "+(owned.size-1)+" / "+(cards.length-1)+"　·　再跑 "+(3-progress)+" 圈可抽奖";
     [...$("#driftMeter").children].forEach((bar,i)=>bar.classList.toggle("filled",i<progress));
     cards.forEach((b,i)=>{

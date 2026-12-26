@@ -1,0 +1,30 @@
+#raceLoading:not([hidden]){position:fixed;inset:0;z-index:2147483646;background:#080c19;color:white;overflow:hidden;touch-action:none}
+#raceLoading .loadVista{position:absolute;left:50%;transform:translateX(-50%);width:max(100%,165dvh);height:100%;top:0}
+.loadDeck{position:absolute;inset:0;background:linear-gradient(#07081666,transparent 28%,transparent 58%,#080b1880 71%,#060915 89%),radial-gradient(ellipse at center,transparent 40%,#09081966);font-family:"Microsoft Yahei",sans-serif}
+.loadHead,.loadRow,.loadTip{display:flex;align-items:center;gap:15px}
+.loadHead,.loadFooter{position:absolute;left:max(7%,env(safe-area-inset-left));right:max(7%,env(safe-area-inset-right))}
+.loadHead{top:max(6%,env(safe-area-inset-top));justify-content:space-between}
+.loadHead b{font:italic 1000 clamp(27px,4.1vw,68px)/1 Arial;letter-spacing:-.065em;transform:skewX(-6deg)}
+.loadHead i{margin-left:.12em;color:#ff6045;letter-spacing:.01em}
+.loadHead span{font:bold clamp(10px,1.1vw,17px) monospace;letter-spacing:.24em;color:#ffece0}
+#raceLoading .loadHero{position:absolute;left:50%;top:53%;width:min(73vw,114dvh);height:auto;transform:translate(-50%,-50%);filter:drop-shadow(0 10px 6px #060615dc)}
+.loadLamp{filter:drop-shadow(0 0 4px #ff2100) drop-shadow(0 0 13px #ff2200)}
+.loadFooter{bottom:max(6%,env(safe-area-inset-bottom))}
+.loadRow{justify-content:space-between;align-items:baseline}
+.loadRow b{font:italic 900 clamp(32px,4.8vw,74px)/1 Arial;letter-spacing:-.05em}
+.loadRow strong{font-size:clamp(15px,1.55vw,26px);letter-spacing:.06em}
+.loadTrack{margin:12px 0 19px;height:clamp(5px,.85vh,10px);background:#ffffff30;transform:skewX(-26deg)}
+.loadTrack div{position:relative;overflow:hidden;height:100%;background:linear-gradient(90deg,#ff3526,#ff8550);box-shadow:0 0 16px #ff491d88;transform-origin:left;transition:transform .18s}
+.loadTrack div:after{content:"";position:absolute;inset:0;background:linear-gradient(95deg,transparent 35%,#fff9,transparent 65%);animation:apexSweep 1.8s linear infinite}
+@keyframes apexSweep{from{transform:translateX(-80%)}to{transform:translateX(80%)}}
+.loadTip{align-items:baseline;font-size:clamp(13px,1.22vw,19px);color:#d9dce9;line-height:1.65}
+.loadTip b{color:#ff9165;flex:none;border-right:1px solid #ffffff50;padding-right:15px}
+#raceLoading button{margin-top:10px;padding:10px 20px;font-size:14px}
+@media(max-aspect-ratio:1/1){
+ #raceLoading .loadHero{width:115vw;top:55%}
+ #raceLoading .loadVista{width:148dvh}
+ .loadFooter{bottom:9%}.loadTip{min-height:5em;display:block}.loadTip b{display:block;border:none;margin-bottom:5px}
+ .loadHead span{letter-spacing:.13em}
+}
+@media(max-height:480px){.loadHead{top:5%}.loadFooter{bottom:4%}.loadRow b{font-size:26px}.loadTrack{margin:6px 0 9px}.loadTip{font-size:12px}.loadRow strong{font-size:14px}#raceLoading .loadHero{top:51%}}
+@media(prefers-reduced-motion:reduce){.loadTrack div{transition:none}.loadTrack div:after{animation:none}}

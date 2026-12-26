@@ -29,3 +29,7 @@
 @keyframes petShake{25%{transform:rotate(14deg)}75%{transform:rotate(-14deg)}}
 @keyframes petReveal{0%{transform:scale(.15);filter:brightness(3)}60%{transform:scale(1.18)}}
 }
+.petSize{display:flex;align-items:center;gap:5px;margin-top:13px}
+.petSize span{flex:1;color:#c4d9ef;font-size:13px}
+#petsDialog .petSize button{font-size:13px;padding:5px clamp(7px,2.4vw,16px)}
+#petsDialog .petSize button[aria-pressed=true]{border-color:#65edc5;background:#12494b;color:#a3ffec}

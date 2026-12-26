@@ -40,10 +40,10 @@ let selected=read("apex-selected",0),route=read("apex-route",0),viewMode=read("a
 const rewardId=fleet.findIndex(v=>v.brand==="Bugatti");
 if(!fleet[selected]||selected===rewardId&&Number(read("apex-story-07-v1",0))<6)selected=0;
 const views=[
-  {name:"追车",engine:1,wind:.16},
-  {name:"远景",engine:.76,wind:.13},
-  {name:"引擎盖",engine:.83,wind:.23},
-  {name:"前杠",engine:.62,wind:.27},
+  {name:"追车",fov:55,back:6.55,eye:2.45,aim:0.46,engine:1,wind:.16},
+  {name:"远景",fov:57,back:9.4,eye:4.32,aim:0.31,engine:.76,wind:.13},
+  {name:"引擎盖",fov:68,back:-0.96,eye:1.21,aim:0.884,engine:.83,wind:.23},
+  {name:"前杠",fov:75,back:-2.53,eye:0.68,aim:0.61,engine:.62,wind:.27},
   {name:"驾驶位",engine:.72,wind:.09},
   {name:"摄影直升机",engine:.44,wind:.12}
 ];
@@ -200,7 +200,7 @@ function refresh(){
   $("#difficulty").lastElementChild.hidden=!solo;
   $("#difficulty").lastElementChild.disabled=true;
   $("#difficulty").value=solo?"solo":difficulty;
-  $("#rules").textContent=modes[mode].hint;
+  $("#rules").textContent=modes[mode].hint+(mode==="drag"?" 此模式固定赛道，切换比赛模式可选择其他地图。":"");
   $("#mapCredit").hidden=route!==2;
   const eventHint=hazard?hazard.name+" · 靠"+(hazard.side>0?"右":"左")+"避让":route===5?"滨河直道尽头提前刹车":route===4?"长直道尽头提前制动":"第二座桥断开 20 米，建议 90 km/h 以上直线起跳";
   const sprint=mode==="drag";
@@ -235,6 +235,8 @@ function pause(value){
   refresh();dispatchEvent(new Event("apex-scene"));
 }
 function start(){
+  if(session.online)return;
+  if(inMenu&&!raceLoading.mode)raceLoading.show("race","正在准备 "+routes[route].name);
   campaign.begin();
   nav.classList.remove("driving");
   playback=null;lapTape=mode==="trial"?{length:0,blocks:[]}:null;
@@ -253,6 +255,10 @@ function finishEvent(){
   const drift=mode==="drift",ko=mode==="knockout";
   const value=drift?Math.floor(car.score):ko?session.place:session.elapsed;
   const improved=!session.dnf&&(drift?value>eventBest:!eventBest||value<eventBest);
+  wildTitles.recordRace(session,car.score,mode==="trial"&&eventBest>0&&improved);
+  const earned=$("#raceEarned");
+  earned.hidden=!session.earnedTitles?.length;
+  earned.textContent=earned.hidden?"":"新称号　"+session.earnedTitles.join(" · ");
   if(improved){eventBest=value;storeValue(eventRecord,value)}
   const display=n=>drift?n+" 分":ko?"第 "+n+" 名":format(n);
   $("#resultMode").textContent=routes[route].name+"  /  "+modes[mode].name+(modes[mode].solo?"":" · "+difficulties[difficulty].name);
@@ -275,7 +281,7 @@ function finishEvent(){
   pause(true);
 }
 function tickRace(dt){
-  if(film)return;
+  if(film||session.online)return;
   if(playback){tickPlayback();return}
   if(mode==="drag"){
     if(paused||session.done)return;
@@ -291,6 +297,7 @@ function tickRace(dt){
   advanceClimate(dt);
   const lap=step(car,keys,dt);
   if(lap){
+    if(mode==="open")wildTitles.recordRace(session);
     session.rewardText=driftRewards.completeLap();
     session.rewardUntil=session.elapsed+3;
   }
@@ -302,6 +309,7 @@ function tickRace(dt){
   if(session.done)finishEvent();
 }
 function home(){
+  if(session.online&&roomsUI.racing){roomsUI.leave();return}
   campaign.leave();
   playback=lapTape=null;
   session=newEvent(mode);setClimate(weather.mode);inMenu=true;car=fresh();bots=grid(selected);pause(true);
@@ -357,7 +365,8 @@ function edit(value,save=false){
   }else if(save){
     drafts.forEach((d,i)=>storeValue("apex-build-"+i,{...d,paintVersion:2}));
     storeValue("apex-selected",selected);if(inMenu)home();else start();
-  }else{selected=backup.selected;tune=backup.tune;pause(backup.paused)}
+   }else{selected=backup.selected;tune=backup.tune;pause(backup.paused)}
+
 }
 $("#modelSelect").onchange=e=>{if(!e.target.selectedOptions[0]?.disabled){selected=Number(e.target.value);tune=drafts[selected]}fields()};
 $("#enter").onclick=()=>edit(true);
@@ -374,13 +383,15 @@ function cameraChange(next){
   if(viewMode!==heliView)groundView=viewMode;
   viewMode=Number.isInteger(next)?next:(viewMode+1)%(world?views.length:heliView);
   if(!playback)storeValue("apex-camera",viewMode);
-  refresh();invalidateFrame();
+  if(typeof royale==="undefined"||!royale.active)refresh();
+  invalidateFrame();
 }
 function toggleHeli(){
   if(world)cameraChange(viewMode===heliView?groundView:heliView);
 }
 $("#angle").onclick=cameraChange;
 function input(k,v){
+  if(v&&raceLoading.mode)return;
   if(typeof royale!=="undefined"&&royale.active){royale.key(k,v);return}
   if(v&&k==="h"&&!inMenu&&!garage&&!session.done&&(!paused||playback)){toggleHeli();return}
   if(playback){
@@ -420,7 +431,7 @@ for(const event of ["keydown","keyup"])addEventListener(event,e=>{
     }
     return;
   }
-  if($("#petsDialog").open||$("#musicPanel").open||$("#driftShop").open||$("#storyBook").open)return;
+  if($("#rooms").open||$("#titleDialog").open||$("#petsDialog").open||$("#musicPanel").open||$("#driftShop").open||$("#storyBook").open)return;
   if(inMenu&&e.target.tagName==="SELECT"&&["ArrowUp","ArrowDown","ArrowLeft","ArrowRight"," "].includes(e.key))return;
   if(event==="keydown"&&(e.ctrlKey||e.metaKey||e.altKey))return;
   const k=e.key.toLowerCase();
@@ -495,8 +506,12 @@ function frame(now){
     if(!fpsDisplay.hidden)fpsDisplay.textContent=qualityNames[quality]+" · "+Math.round(frames*1000/(now-lastMeasure))+" FPS";
     lastMeasure=now;frames=0;
   }
-  const delta=clamp((now-previous)/1000,0,.1);previous=now;
+  const delta=raceLoading.mode?0:clamp((now-previous)/1000,0,.1);previous=now;
+  if(raceLoading.mode==="boot"&&document.readyState==="loading"){requestAnimationFrame(frame);return}
+  if(["wild","roam"].includes(raceLoading.mode)&&!royale.active){requestAnimationFrame(frame);return}
+  if(raceLoading.mode==="race")raceLoading.progress(68,"正在绘制赛道");
   if(typeof royale!=="undefined"&&royale.active){left=0;royale.frame(delta);frames++;requestAnimationFrame(frame);return}
+  if(session.online)roomsUI.update();
   if(film){left=0;updateFilm(delta)}else left+=delta;
   while(left>=dt){
     if(driftRewards.demo)advanceDriftDemo(driftRewards.demo,dt);
@@ -525,6 +540,7 @@ function frame(now){
   if(!still||frameDirty||windshield.dirty||key!==lastStill){
     lastStill=key;frameDirty=false;
     draw(demo);frames++;
+    raceLoading.ready("boot");raceLoading.ready("race");
   }
   requestAnimationFrame(frame);
 }

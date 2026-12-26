@@ -131,11 +131,14 @@ section{
 #musicClose{float:right;background:none;padding:0 7px;border:none;font-size:22px}
 nav [data-key="shift"]{color:#89f3ff;background:#06364bee;border-color:#56defa}
 nav [data-key="shift"]:active{color:#042235;background:#66efff}
+#tracks button{min-width:0}
+#tracks button svg{flex-shrink:0}
 </style>
-<link rel="stylesheet" href="mobile.css?v=controls2">
-<link rel="stylesheet" href="drift.css">
-<link rel="stylesheet" href="story.css?v=detail3">
+<link rel="stylesheet" href="mobile.css?v=surface16">
+<link rel="stylesheet" href="drift.css?v=surface16">
+<link rel="stylesheet" href="story.css?v=surface16">
 <canvas id="world"></canvas><canvas id="view"></canvas>
+<link rel="stylesheet" href="loading.css?v=surface16"><script src="loading.js?v=surface16"></script>
 <div id="fps" hidden></div>
 <dialog id="driftShop" aria-labelledby="driftTitle">
 <button id="closeDrift" aria-label="关闭">×</button>
@@ -164,11 +167,13 @@ nav [data-key="shift"]:active{color:#042235;background:#66efff}
 <h1 id="pauseTitle">比赛已暂停</h1>
 <p id="storyGoal" hidden></p>
 <button id="resume" autofocus>继续比赛</button>
+<button class="raceTitles"></button>
 <div><button id="restart">重新开始</button><button id="home">主菜单</button></div>
 </dialog>
 <div id="results" role="dialog" aria-labelledby="resultTitle" hidden><div>
 <div id="resultMode"></div><h1 id="resultTitle"></h1><p id="resultStats"></p>
 <div id="storyResult" hidden><b></b><p></p><button id="storyNext"></button></div>
+<div id="raceEarned" hidden></div><button class="raceTitles"></button>
 <button id="lapWatch" hidden>▶　回放本圈</button>
 <button class="driftEntry"></button>
 <button id="retry">再来一局 · R</button><button id="backMenu">主菜单 · M</button>
@@ -187,17 +192,27 @@ nav [data-key="shift"]:active{color:#042235;background:#66efff}
 <article>
 <header>APEX<i> //</i></header><small>赛车模拟器　 /　 CIRCUIT SERIES</small>
 <b id="brand"></b><h3 id="model"></h3><p id="style"></p>
-<button id="enter">我的车库　/　选车与改装 <strong>G　›</strong></button>
-<button id="wildOpen"><span>15 车　›</span>山地大逃杀</button>
-<button id="petsEntry"><span></span>车尾伙伴　·　宠物蛋</button>
-<button id="storyOpen"><strong></strong>主线剧情　·　七号车的最后一圈</button>
-<button class="driftEntry"></button>
+<div class="quickRace">
+<button id="start">开始比赛 <strong>ENTER　→</strong></button>
+<button id="enter" title="选车与改装">我的车库 <strong>G</strong></button>
+</div>
+<button id="roamOpen"><svg viewBox="0 0 48 28" fill="none" stroke="currentColor" stroke-width="2"><circle cx="34" cy="7" r="4"/><path d="M1 24 16 4 31 24 M23 14 29 10 46 24H1 M10 12l6 2 5-3"/></svg>地图工坊<span>自制赛道　·　自由试跑　›</span></button>
+<div class="menuTiles" role="group" aria-label="其他赛事">
+<button id="roomEntry"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M8 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM1 21v-2q0-5 7-5t7 5v2M16 5a4 4 0 0 1 0 7m1 3q6 0 6 6"/></svg>联机房间<span>2–4 人</span></button>
+<button id="wildOpen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M1 20 9 5l4 7 3-5 7 13ZM6 11l3 2 2-2"/></svg>山地大逃杀<span>50 车 · 100 款</span></button>
+<button id="storyOpen" title="七号车的最后一圈"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M4 3h16v18H4zM8 3v18m4-13h5m-5 4h4"/></svg>主线剧情<strong></strong></button>
+</div>
+<div class="menuTiles extras" role="group" aria-label="车手收藏">
+<button id="titleEntry"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M4 5 8 8l4-5 4 5 5-3-2 11H5ZM6 20h12"/></svg>车手称号<span></span></button>
+<button id="petsEntry"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M5 15Q12 4 19 15Q24 23 12 20Q0 23 5 15ZM2 8v2m6-7v3m8-3v3m6 2v2"/></svg>车尾伙伴<span></span></button>
+<button class="driftEntry"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 10-13h-8Z"/></svg>漂移特效<span></span></button>
+</div>
+<div class="raceHead">普通模式</div>
 <div id="raceOptions">
 <label>比赛模式<select id="mode"></select></label>
 <label>AI 难度<select id="difficulty"></select></label>
 </div><p id="rules"></p>
 <b>选择赛道</b><div id="tracks"></div><p id="hint"></p><a id="mapCredit" hidden style="color:#93cde7;font-size:11px" target="_blank" rel="noopener" href="https://www.openstreetmap.org/copyright">地图 © OpenStreetMap 贡献者 · ODbL · 赛道为虚构</a><div id="climate" role="group" aria-label="比赛天气"></div><p id="forecast"></p>
-<button id="start">开始比赛 <strong>ENTER　→</strong></button>
 </article>
 </main>
 <section hidden>
@@ -233,27 +248,52 @@ nav [data-key="shift"]:active{color:#042235;background:#66efff}
   <div id="filmProp" hidden></div><div id="filmReadout" hidden></div><div id="filmWave" hidden></div><div id="filmMission" hidden></div><div id="filmFade"></div><div id="filmProgress"></div>
   <button id="filmSkip">跳过</button>
 </div>
-<link rel="stylesheet" href="royale.css?v=2">
-<link rel="stylesheet" href="royale-pets.css?v=3">
+<link rel="stylesheet" href="royale.css?v=surface16">
+<link rel="stylesheet" href="royale-pets.css?v=surface16">
+<dialog id="rooms" aria-label="联机房间">
+ <div class="roomBanner"><b>APEX　/　局域网联机</b><button id="roomExit">退出</button></div>
+ <div id="roomForm">
+  <h2>好友竞速</h2>
+  <p>2–4 人　·　单圈冲线　·　原厂车辆　·　无碰撞</p>
+  <label>车手昵称<input id="roomName" maxlength="12" placeholder="输入昵称"></label>
+  <p id="roomCourse"></p><div id="roomMaps" role="group" aria-label="选择联机地图"></div>
+  <button id="roomCreate">创建房间</button>
+  <div class="roomLine"><input id="roomCode" aria-label="房间码" maxlength="6" inputmode="numeric" placeholder="6 位房间码"><button id="roomJoin">加入房间</button></div>
+ </div>
+ <div id="lobby" hidden>
+  <h2 id="roomID"></h2><div id="roomMapPreview"></div><p id="roomTrack"></p><div id="roomList"></div>
+  <div id="roomInvite" class="roomLine"><input readonly id="roomLink" aria-label="同一局域网邀请链接"><button id="roomCopy">复制邀请</button></div>
+  <div class="roomLine"><button id="roomReady">准备</button><button id="roomLaunch">开始比赛</button></div>
+ </div>
+ <p id="roomStatus" role="status"></p>
+</dialog>
+<dialog id="titleDialog" aria-label="车手称号"></dialog>
 <dialog id="petsDialog" aria-label="车尾伙伴"></dialog>
 <div id="wild" hidden>
  <div id="wildHud">
   <div id="wildInfo"><div id="wildCount"></div><div id="wildCar"></div><div id="wildSpeed"></div></div>
   <div id="wildTools"><button id="wildPause">暂停</button><button id="wildView">视角</button></div>
+  <div id="wildReward" hidden>
+   <div class="winTitle"><b>单挑获胜</b><span></span></div>
+   <div class="winTime"><div></div></div>
+   <button id="wildSwap"><kbd>1</kbd><span>对手座驾</span><b></b></button>
+   <button id="wildUpgrade"><kbd>2</kbd><span>换车升级</span><b></b></button>
+   <button id="wildKeep"><kbd>3</kbd>放弃换车</button>
+  </div>
   <div id="wildAction"><button id="wildFight">E 单挑</button><button id="wildDrop">F 空投</button></div>
  </div>
  <div id="wildCard" hidden></div>
 </div>
-<script src="royale-sim.js?v=m4lf"></script><script src="royale-scene.js?v=pets1"></script>
-<script src="story.js?v=detail3"></script>
-<script src="three.min.js"></script>
-<script src="sim.js?v=detail3"></script>
-<script src="newyork.js?v=cargo1"></script>
-<script src="beijing.js?v=20261222r1"></script>
-<script src="drift.js"></script>
-<script src="hazards.js?v=cargo1"></script>
-<script src="render.js?v=detail3"></script>
-<script src="scenery-data.js"></script><script src="sky-reader.js"></script><script src="terrain.js?v=valley3"></script><script src="reflections.js?v=20261222r2"></script><script src="cinema.js?v=valley1"></script><script src="alpine.js"></script><script src="italia-data.js"></script><script src="italia.js"></script><script src="sports.js?v=20261222r1"></script><script src="roadside.js"></script><script src="trackside.js"></script><script src="showroom.js"></script><script src="occlusion-data.js"></script><script src="finish.js"></script><script src="exteriors-data.js"></script><script src="r8-rx7-data.js"></script><script src="amg-data.js?v=20261222r1"></script><script src="chiron-data.js?v=detail3"></script><script src="chiron.js?v=blueblack2"></script><script src="exteriors.js?v=detail3"></script><script src="gloves.js"></script><script src="vehicle-rig.js?v=roadpet1"></script><script src="pudong-night.js"></script><script src="shanghai-map.js"></script><script src="shanghai-assets.js"></script><script src="landmarks-data.js"></script><script src="shanghai.js"></script><script src="world.js?v=roadpet1"></script><script src="sound.js?v=start1"></script><script src="windshield.js?v=detail3"></script><script src="main.js?v=pets1"></script><script src="music.js"></script><script src="royale-pets.js?v=4"></script><script src="royale.js?v=pets1"></script>
+<script data-boot src="royale-sim.js?v=surface16"></script><script data-boot src="royale-scene.js?v=surface16"></script>
+<script data-boot src="story.js?v=surface16"></script>
+<script data-boot src="three.min.js?v=surface16"></script>
+<script data-boot src="sim.js?v=surface16"></script>
+<script data-boot src="newyork.js?v=surface16"></script>
+<script data-boot src="beijing.js?v=surface16"></script>
+<script data-boot src="drift.js?v=surface16"></script>
+<script data-boot src="hazards.js?v=surface16"></script>
+<script data-boot src="render.js?v=surface16"></script>
+<script data-boot src="scenery-data.js?v=surface16"></script><script data-boot src="sky-reader.js?v=surface16"></script><script data-boot src="terrain.js?v=surface16"></script><script data-boot src="reflections.js?v=surface16"></script><script data-boot src="cinema.js?v=surface16"></script><script data-boot src="alpine.js?v=surface16"></script><script data-boot src="italia-data.js?v=surface16"></script><script data-boot src="italia.js?v=surface16"></script><script data-boot src="sports.js?v=surface16"></script><script data-boot src="roadside.js?v=surface16"></script><script data-boot src="trackside.js?v=surface16"></script><script data-boot src="showroom.js?v=surface16"></script><script data-boot src="occlusion-data.js?v=surface16"></script><script data-boot src="finish.js?v=surface16"></script><script data-boot src="exteriors-data.js?v=surface16"></script><script data-boot src="r8-rx7-data.js?v=surface16"></script><script data-boot src="amg-data.js?v=surface16"></script><script data-boot src="chiron-data.js?v=surface16"></script><script data-boot src="chiron.js?v=surface16"></script><script data-boot src="r35-data.js?v=surface16"></script><script data-boot src="r35.js?v=surface16"></script><script data-boot src="exteriors.js?v=surface16"></script><script data-boot src="gloves.js?v=surface16"></script><script data-boot src="vehicle-rig.js?v=surface16"></script><script data-boot src="pudong-night.js?v=surface16"></script><script data-boot src="shanghai-map.js?v=surface16"></script><script data-boot src="shanghai-assets.js?v=surface16"></script><script data-boot src="landmarks-data.js?v=surface16"></script><script data-boot src="shanghai.js?v=surface16"></script><script data-boot src="world.js?v=surface16"></script><script data-boot src="sound.js?v=surface16"></script><script data-boot src="windshield.js?v=surface16"></script><script data-boot src="main.js?v=surface16"></script><script data-boot src="music.js?v=surface16"></script><script data-boot src="royale-pets.js?v=surface16"></script><script data-boot src="royale-titles.js?v=surface16"></script><script data-boot src="rooms.js?v=surface16"></script><script data-boot src="workshop.js?v=surface16"></script><script data-boot src="royale.js?v=surface16"></script>
 </html>
 
 

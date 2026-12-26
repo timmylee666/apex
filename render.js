@@ -136,7 +136,8 @@ const gaugeStyles=[
   {accent:"#5dceff",name:"R8",segments:true},
   {accent:"#ffb24a",name:"RX-7",segments:false},
   {accent:"#43ebca",name:"AMG",segments:true},
-  {accent:"#54bcff",name:"W16",segments:false}
+  {accent:"#54bcff",name:"W16",segments:false},
+  {accent:"#ff4858",name:"GT-R",segments:true}
 ];
 function gaugeArc(ctx,r,a,b,color,width){
   ctx.beginPath();ctx.arc(0,0,r,a,b);ctx.strokeStyle=color;ctx.lineWidth=width;ctx.stroke();
@@ -378,12 +379,12 @@ function hud(){
   const scale=touch?Math.max(.35,Math.min(width/570,height/420,1)):Math.max(U,Math.min(.65,W/570));
   g.save();g.translate(hudLeft,hudTop);g.scale(scale,scale);
   const w=width/scale,h=height/scale;
-  const rank=positionInRace(car,bots,session);
+  const rank=session.netRank||positionInRace(car,bots,session);
   const ko=mode==="knockout",drift=mode==="drift",solo=modes[mode].solo;
   const remaining=(ko?session.cut:90)-session.elapsed;
   const timer=ko||drift?Math.max(0,remaining):mode==="open"?car.time:session.elapsed;
-  const sub=mode==="drag"?"直线加速":ko?"下次淘汰":drift?"剩余时间":mode==="circuit"?"第 "+Math.min(3,car.lap)+" / 3 圈":mode==="trial"?"单圈计时":"LAP "+car.lap;
-  const personal=mode==="open"?format(best):drift?eventBest+" 分":ko?(eventBest?"第 "+eventBest+" 名":"—"):format(eventBest);
+  const sub=session.online?"好友竞速":mode==="drag"?"直线加速":ko?"下次淘汰":drift?"剩余时间":mode==="circuit"?"第 "+Math.min(3,car.lap)+" / 3 圈":mode==="trial"?"单圈计时":"LAP "+car.lap;
+  const personal=session.online?"单圈冲线":mode==="open"?format(best):drift?eventBest+" 分":ko?(eventBest?"第 "+eventBest+" 名":"—"):format(eventBest);
   const fade=g.createLinearGradient(0,0,310,0);
   fade.addColorStop(0,"#051120ec");fade.addColorStop(.69,"#071320cf");fade.addColorStop(1,"#07132000");
   box(fade,0,21,310,106);box(accent,0,21,5,106);
@@ -392,9 +393,17 @@ function hud(){
   const transition=weather.mode===4?(weather.blend>0?" → "+climates[weather.next].name:" · 动态"):"";
   box(dark,0,170,weather.mode===4?142:70,28);
   label(climateName+transition,23,189,14,"#e8f5ff");
+  if(typeof wildTitles!=="undefined"&&!playback){
+    const text=session.titleUntil>session.elapsed?session.titleNote:null;
+    if(text){
+      const x=weather.mode===4?145:73;
+      box(dark,x,170,142,28);
+      label(text,x+10,189,14,"#ffcf70")
+    }
+  }
   label(routes[route].name+"   /   "+sub,23,46,15);
   label(timer?format(timer):"00:00.000",21,84,34,(drift||ko)&&timer<10?accent:"white","left","monospace");
-  label("最佳    "+personal,23,110,14,"#c1d8e5","left","monospace");
+  label(session.online?personal:"最佳    "+personal,23,110,14,"#c1d8e5","left","monospace");
   poly(accent,0,132,79,132,70,165,0,165);
   poly(dark,84,132,208,132,199,165,75,165);
   if(mode==="drag"){
@@ -432,8 +441,8 @@ function hud(){
     if(viewMode!==cockpitView)speedDial(w,h);
     g.restore();return;
   }
-  label(solo?(drift?"漂移":"计时"):"P"+rank+" / "+(ko?bots.length+1:4),14,155,17);
-  label(mode==="trial"?Math.floor(car.s/track.n*100)+"% 完成":"漂移   "+Math.floor(car.score),93,154,15,Math.abs(car.slip)>.14?accent:"white");  g.save();g.translate(w-115,102);g.scale(.28,-.28);
+  label(solo?(drift?"漂移":"计时"):"P"+rank+" / "+(session.netCount||(ko?bots.length+1:4)),14,155,17);
+  label(session.online||mode==="trial"?Math.floor(car.s/track.n*100)+"% 完成":"漂移   "+Math.floor(car.score),93,154,15,Math.abs(car.slip)>.14?accent:"white");  g.save();g.translate(w-115,102);g.scale(.28,-.28);
   const mapScale=route===5?.53:route===2?.43:route===4?.5:1,center=route===5?-16:route===2?-33:route===4?25:210;
   if(mapTrack!==track){
     mapTrack=track;mapPath=new Path2D();
@@ -483,9 +492,9 @@ function hud(){
     box(dark,0,258,210,36);
     label(session.rewardText,14,282,16,"#ffb17a");
   }
-  if(car.hit||car.off||(!session.elapsed&&w>810)||session.noticeUntil>session.elapsed||ko&&remaining<6||mode==="open"&&car.last&&car.time<4){
-    const msg=car.hit?"碰撞减速":car.off?"驶离赛道":session.noticeUntil>session.elapsed?session.notice:ko&&remaining<6?(rank>bots.length?"末位危险 · ":"淘汰倒计时 ")+Math.ceil(remaining):car.last?"上一圈  "+format(car.last):touch?"按住油门起步":"按 W 或 ↑ 起步";
-    const y=touch&&w<810?262:32;
+  if(session.netText||car.hit||car.off||(!session.elapsed&&w>810)||session.noticeUntil>session.elapsed||ko&&remaining<6||mode==="open"&&car.last&&car.time<4){
+    const msg=session.netText?session.netText:car.hit?"碰撞减速":car.off?"驶离赛道":session.noticeUntil>session.elapsed?session.notice:ko&&remaining<6?(rank>bots.length?"末位危险 · ":"淘汰倒计时 ")+Math.ceil(remaining):car.last?"上一圈  "+format(car.last):touch?"按住油门起步":"按 W 或 ↑ 起步";
+    const y=touch&&w<810?262:!touch&&wildTitles.worn?Math.max(32,44/scale):32;
     const noticeWidth=session.storyRadio&&session.noticeUntil>session.elapsed?290:210;
     box(dark,(w-noticeWidth)/2,y,noticeWidth,42);label(msg,w/2,y+27,17,"white","center");
   }
@@ -529,6 +538,7 @@ function draw(demo=null){
   }
   if(demo||film)return;
   if(windshield.wet&&!windshield.composited)g.drawImage(windshield.layer,0,0,W,H);
+  if(!garage&&!inMenu&&!session.done&&!playback&&!paused)wildTitles.drawTop();
   if(!garage&&!inMenu&&!session.done&&!(playback&&(playback.tv||viewMode===heliView)))hud();
 }
 

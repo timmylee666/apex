@@ -24,6 +24,14 @@ function reflections(T,renderer,scene,cam,terrain){
             float coarse=mix(.84,1.13,smoothstep(.014,.15,patches));
             outgoingLight*=coarse*(1.-.135*rubber)*clamp(.83+2.4*aggregate,.80,1.36);
             outgoingLight*=1.-.22*smoothstep(5.95,6.55,lanes);
+            vec2 trackMetres=vMapUv*8.;
+            float detailFade=1.-smoothstep(.04,.22,length(fwidth(trackMetres)));
+            float stone=texture2D(map,mat2(5.6,2.3,-2.3,5.6)*vMapUv).g;
+            float lineShift=.065*sin(trackMetres.y*.087)+.025*sin(trackMetres.y*.31);
+            float treadWear=1.-smoothstep(.07,.23,abs(abs(lanes-2.23)-.83+lineShift));
+            float tarLine=abs(mod(trackMetres.y+patches*.6,27.)-13.5);
+            float tarSeal=(1.-smoothstep(.012,.053,tarLine))*smoothstep(.025,.12,patches);
+            outgoingLight*=mix(1.,clamp(.83+1.82*stone-.11*treadWear-.31*tarSeal,.55,1.36),detailFade);
             #ifdef BEIJING_ROAD
               float offsetBJ=abs(mod(vMapUv.x*8.+2.2,4.4)-2.2);
               float tyreBJ=1.-smoothstep(.08,.55,abs(offsetBJ-.83)+.14*aggregate);
@@ -134,11 +142,23 @@ function reflections(T,renderer,scene,cam,terrain){
 
       last=zone;revision=terrain.revision;location.copy(root.position);
     }
+    drawMirror(group,scene,cam,reflect,0);
+    renderer.shadowMap.autoUpdate=auto;
+  }
+  function workshop(group,scene,cam){
+    snowCover.value=weather.snow;wet.value=0;
+    if(!quality||route!==2&&weather.rain<=.03)return;
+    const auto=renderer.shadowMap.autoUpdate;
+    renderer.shadowMap.autoUpdate=false;
+    try{drawMirror(group,scene,cam,true,group.position.y)}
+    finally{renderer.shadowMap.autoUpdate=auto}
+  }
+  function drawMirror(group,scene,cam,reflect,elevation){
     if(reflect){
       const w=quality===3?Math.max(1,Math.round(Math.min(1920,renderer.domElement.width*.88,1440*cam.aspect))):Math.round(Math.min(1750,renderer.domElement.width)*(quality===2?.78:.45));
       water.setSize(w,Math.max(1,Math.round(w/cam.aspect)));
       mirror.copy(cam);
-      mirror.position.y*=-1;
+      mirror.position.y=2*elevation-cam.position.y;
       const dir=cam.getWorldDirection(new T.Vector3());dir.y*=-1;
       mirror.up.set(0,-1,0);mirror.lookAt(dir.add(mirror.position));
       mirror.updateMatrixWorld();mirrorVP.multiplyMatrices(mirror.projectionMatrix,mirror.matrixWorldInverse);
@@ -147,8 +167,8 @@ function reflections(T,renderer,scene,cam,terrain){
       renderer.setRenderTarget(water);renderer.render(scene,mirror);renderer.setRenderTarget(null);
       surfaces.forEach(m=>m.visible=true);wet.value=garage?.024:route===2?.045+weather.rain*.9:weather.rain;
     }
-    renderer.shadowMap.autoUpdate=auto;
+
   }
-  return {pavement,update,environment:probeTarget.texture,texture:water.texture,mirrorVP};
+  return {pavement,update,workshop,environment:probeTarget.texture,texture:water.texture,mirrorVP};
 }
 

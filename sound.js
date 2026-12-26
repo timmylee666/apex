@@ -8,7 +8,8 @@ const voices=[
   {label:"自然吸气 V10",cyl:10,idle:930,limit:8700,gears:[20,31,43,55,67,80,94],body:[.18,.32,.14,.28,1,.24,.13,.38,.21,.71],bite:3580,pipe:920,pop:.42},
   {label:"双转子涡轮",cyl:4,idle:975,limit:8100,gears:[16,26,38,51,66],body:[.17,.32,.15,1,.21,.38,.13,.72,.11,.28,.09,.42],bite:2850,pipe:610,pop:.58},
   {label:"AMG 低沉双涡轮 V8",cyl:8,idle:815,limit:7200,gears:[17,27,39,51,63,77,91],body:[.85,.68,.31,1,.43,.26,.16,.28],bite:1450,pipe:315,pop:.48},
-  {label:"四涡轮 W16",cyl:16,idle:810,limit:6800,gears:[24,39,54,70,86,103,118],body:[.62,.46,.18,.7,.19,.25,.1,1,.12,.17,.06,.29,.09,.13,.05,.34],bite:1880,pipe:330,pop:.42}
+  {label:"四涡轮 W16",cyl:16,idle:810,limit:6800,gears:[24,39,54,70,86,103,118],body:[.62,.46,.18,.7,.19,.25,.1,1,.12,.17,.06,.29,.09,.13,.05,.34],bite:1880,pipe:330,pop:.42},
+  {label:"VR38 双涡轮 V6",cyl:6,idle:850,limit:7200,gears:[18,30,43,57,72,91],body:[.68,.43,1,.32,.21,.72,.11,.16,.31],bite:2100,pipe:410,pop:.38}
 ];
 
 // The dashboard and engine share the same shift points, including downshift hysteresis.
@@ -334,7 +335,7 @@ function createSound(ctx){
     jetLeft(leftJet*.16);jetRight(rightJet*.16);
     rivalLeft(leftSkid*dryVolume);
     rivalRight(rightSkid*dryVolume);
-    turbo(selected===3||selected===5||selected===6||selected===7?load*fraction*.23:0,1500+fraction*2650);
+    turbo(selected===3||selected===5||selected===6||selected===7||selected===8?load*fraction*.23:0,1500+fraction*2650);
     const edge=Math.abs(car.x)-config.width/2;
     const slide=racing?clamp(Math.max(Math.abs(car.slip)*1.48,keys[" "]?.58:0,keys.s?.17:0),0,1)*Math.min(1,v/12):0;
     driftSound(t,v,racing,reset);

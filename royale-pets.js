@@ -9,6 +9,8 @@ const wildPets=(()=>{
  ].map(([name,c,a,mark],id)=>({id,name,c:"#"+c,a:"#"+a,mark,family:Math.floor(id/4)}));
  const key="apex-royale-pets-v1",entry=document.querySelector("#petsEntry");
  const dialog=document.querySelector("#petsDialog");
+ let display=read("apex-pet-display","small");
+ if(!["small","mini","off"].includes(display))display="small";
  let saved=read(key,{}),busy=false,temporary=false;
  const owned=Array.from(new Set((Array.isArray(saved.owned)?saved.owned:[]).filter(i=>Number.isInteger(i)&&pets[i])));
  let selected=owned.includes(saved.selected)?saved.selected:-1;
@@ -40,10 +42,17 @@ const wildPets=(()=>{
    dialog.innerHTML='<div class="petTop"><div><small>APEX　 /　 MOUNTAIN ROYALE</small><h2>车尾伙伴　<em>'+owned.length+' / 20</em></h2></div><button aria-label="关闭" id="petClose">×</button></div>'+
     '<div class="petShowcase"><div class="petHero">'+(active?icon(active,false):icon(pets[5],true))+'</div><div><b>'+(active?(hatched?"孵化成功 · ":"已出战 · ")+active.name:"赢下冠军，带伙伴上路")+'</b><p>大逃杀冠军 +1 枚逃杀币<br>每次随机孵化一只未拥有的宠物</p></div></div>'+
     '<div class="petWallet"><strong>◈　'+coins+' 枚逃杀币</strong><button id="petDraw" '+(full||!coins?"disabled":"")+'>'+(full?"已集齐":"抽宠物蛋 · 1 币")+'</button></div>'+
+    '<div class="petSize" role="group" aria-label="驾驶时显示"><span>驾驶时显示</span><button data-size="small">小巧</button><button data-size="mini">迷你</button><button data-size="off">隐藏</button></div>'+
     '<div class="petHint">点选已拥有的伙伴出战，再点一次收起</div><div class="petGrid">'+pets.map(p=>{
       const has=owned.includes(p.id);
       return '<button data-id="'+p.id+'" aria-pressed="'+(selected===p.id)+'" '+(has?'':'disabled')+'>'+icon(p,!has)+'<span>'+p.name+'</span></button>'
     }).join("")+'</div>'+(temporary?'<p>浏览器未能保存，当前进度仅本次有效。</p>':'');
+   const sizes=dialog.querySelectorAll("[data-size]");
+   function refreshSizes(){for(const b of sizes)b.setAttribute("aria-pressed",b.dataset.size===display)}
+   for(const b of sizes)b.onclick=()=>{
+     display=b.dataset.size;storeValue("apex-pet-display",display);refreshSizes();invalidateFrame()
+   };
+   refreshSizes();
    dialog.querySelector("#petClose").onclick=()=>dialog.close();
    dialog.querySelector("#petDraw").onclick=draw;
    for(const b of dialog.querySelectorAll("[data-id]:enabled"))b.onclick=()=>{
@@ -73,65 +82,109 @@ const wildPets=(()=>{
   [1.78,.968,-.06],[2.06,1.051,0],[1.79,.874,.13],[1.94,1.092,.14],[1.82,.839,.19]
  ];
  const roadMounts=[10,11,12,13,14,15,null,17].map(id=>id===null?[2.035,1.066,.12]:mounts[id]);
+ roadMounts.push([2.155,1.351,-.1]);
  function attach(T,scene){
    const mount=new T.Group();scene.add(mount);
-   const sphere=new T.SphereGeometry(1,14,10),cone=new T.ConeGeometry(1,2,12);
-   const finish=new Map();
+   const sphere=new T.SphereGeometry(1,16,11),cone=new T.ConeGeometry(1,2,16);
+   const material=new T.MeshPhongMaterial({vertexColors:true,shininess:13,specular:0x171822});
    let last=-1,head,tail,body,eyes;
+   // Bake the static features into four independently animated, vertex-coloured meshes.
    function build(p){
-     mount.clear();const f=p.family,fur=p.c,trim=p.a,cream="#fff3dd",ink="#151428";
-     function part(parent,color,x,y,z,w,h,d,shape=sphere){
-       if(!finish.has(color))finish.set(color,new T.MeshPhongMaterial({color,shininess:color===ink?85:14,specular:color===ink?0x999999:0x222222}));
-       const node=new T.Mesh(shape,finish.get(color));
-       node.position.set(x,y,z);node.scale.set(w,h,d);node.castShadow=true;parent.add(node);return node
+     for(const mesh of [body,head,eyes,tail])if(mesh)mesh.geometry.dispose();
+     mount.clear();
+     const f=p.family,fur=p.c,trim=p.a,cream="#fff3dd",ink="#171327";
+     const dark=new T.Color(fur).multiplyScalar(.39);
+     const fluff=new T.Color(fur).lerp(new T.Color(cream),.48);
+     function group(){return {pos:[],norm:[],rgb:[],idx:[]}}
+     const face=group(),paws=group(),gaze=group(),plume=group();
+     function part(dst,color,x,y,z,w,h,d,rz=0,rx=0,shape=sphere){
+       const g=shape.clone().scale(w,h,d).rotateX(rx).rotateZ(rz).translate(x,y,z);
+       const offset=dst.pos.length/3,c=new T.Color(color);
+       dst.pos.push(...g.attributes.position.array);dst.norm.push(...g.attributes.normal.array);
+       for(let j=0;j<g.attributes.position.count;j++){
+         const shade=.84+.16*g.attributes.normal.getY(j);
+         dst.rgb.push(c.r*shade,c.g*shade,c.b*shade)
+       }
+       for(const j of g.index.array)dst.idx.push(j+offset);
+       g.dispose()
      }
-     body=part(mount,fur,0,.097,-.05,.183,.123,.214);
-     head=new T.Group();mount.add(head);head.position.set(0,.165,.102);
-     part(head,fur,0,0,0,.179,.147,.145);
-     eyes=[];
+     function mesh(parent,src,x,y,z){
+       const g=new T.BufferGeometry();
+       for(const [attr,values] of [["position",src.pos],["normal",src.norm],["color",src.rgb]])
+         g.setAttribute(attr,new T.Float32BufferAttribute(values,3));
+       g.setIndex(src.idx);
+       const node=new T.Mesh(g,material);node.position.set(x,y,z);node.castShadow=true;
+       parent.add(node);return node
+     }
+     part(paws,fur,0,.089,-.044,.167,.098,.207);
+     part(paws,fluff,0,.079,.037,.161,.074,.12);
+     part(face,fur,0,0,0,.177,.134,.143);
      for(const i of [-1,1]){
-       part(mount,cream,i*.11,.041,.153,.068,.047,.089);
-       part(head,cream,i*.035,-.041,.124,.06,.046,.025);
-       const eye=part(head,ink,i*.074,.009,.132,.026,.034,.015);eyes.push(eye);
-       part(eye,"#ffffff",-.26,.34,.84,.29,.26,.19);
-       part(head,"#ff9b91",i*.119,-.029,.106,.024,.012,.012);
+       part(paws,fur,i*.123,.051,-.095,.063,.053,.1);
+       part(paws,cream,i*.103,.033,.16,.067,.035,.081);
+       for(let j=-1;j<=1;j++)part(paws,fluff,i*.104+j*.026,.033,.225,.015,.021,.02);
+       part(face,cream,i*.036,-.042,.121,.063,.041,.026);
+       part(gaze,ink,i*.077,0,.13,.028,.032,.015);
+       part(gaze,trim,i*.077,-.007,.138,.021,.022,.009);
+       part(gaze,ink,i*.077,.001,.144,.015,.022,.007);
+       part(gaze,"#ffffff",i*.077-.007,.013,.151,.008,.009,.004);
+       part(face,"#ff938b",i*.119,-.023,.105,.024,.011,.011);
+       part(face,dark,i*.081,.053,.118,.026,.005,.006,-i*.15);
        if(f===3){
-         part(head,fur,i*.083,.19,-.04,.052,.146,.044).rotation.z=-i*.21;
-         part(head,trim,i*.086,.193,-.007,.029,.111,.017).rotation.z=-i*.21
+         // Drooping ears point backwards along the rear deck.
+         part(face,fur,i*.132,.114,-.069,.056,.153,.046,-i*.92,-.89);
+         part(face,trim,i*.143,.126,-.049,.034,.121,.036,-i*.92,-.89)
        }else if(f===1){
-         part(head,trim,i*.172,.063,-.014,.064,.128,.032).rotation.z=-i*.84;
-         part(head,cream,i*.182,.025,-.021,.065,.059,.02)
+         part(face,trim,i*.168,.056,-.013,.057,.108,.036,-i*.94);
+         part(face,cream,i*.179,.022,-.02,.057,.041,.024);
+         part(face,fluff,i*.216,.103,.012,.022,.049,.012,-i*.94);
+         part(paws,trim,i*.136,.139,-.134,.067,.03,.112,-i*.3)
        }else if(f===4){
-         part(head,trim,i*.096,.156,-.021,.046,.087,.045,cone).rotation.z=-i*.31;
-         part(mount,trim,i*.169,.149,-.11,.07,.1,.04).rotation.z=-i*.65
+         part(face,trim,i*.096,.124,-.025,.044,.083,.044,-i*.3,-.48,cone);
+         part(face,cream,i*.107,.155,-.04,.029,.05,.03,-i*.3,-.48,cone);
+         for(let j=0;j<3;j++)part(paws,j===0?trim:dark,i*(.161+j*.023),.14-j*.022,-.107,.03,.077,.066,-i*.69,-.7,cone)
        }else{
-         const h=f===2?.121:.088;
-         part(head,fur,i*.119,.114,-.014,.076,h,.066,cone).rotation.z=-i*.28;
-         part(head,trim,i*.12,.124,.021,.046,h*.71,.034,cone).rotation.z=-i*.28
+         const h=f===2?.103:.078;
+         part(face,f===2?dark:fur,i*.116,.098,-.01,.077,h,.066,-i*.36,-.18,cone);
+         part(face,f===2?cream:"#ffa9a3",i*.121,.105,.026,.044,h*.64,.031,-i*.36,-.18,cone);
+         for(let j=0;j<2;j++)part(face,f===2?cream:dark,i*.141,-.025-j*.02,.074,.039,.006,.01,i*(.16-j*.36))
        }
      }
-     part(head,ink,0,-.028,.154,.018,.012,.009);
-     const pattern=p.id%4;
-     if(pattern===0)for(const i of [-1,0,1])part(head,trim,i*.041,.101,.098-Math.abs(i)*.006,.012,.033,.01).rotation.z=i*.22;
-     if(pattern===1)for(const i of [-1,1])part(head,trim,i*.021,.09,.111,.016,.031,.01).rotation.z=-i*.48;
-     if(pattern===2){
-       part(head,trim,0,.093,.111,.024,.024,.009);
-       for(const i of [-1,1])part(head,cream,i*.041,.09,.109,.009,.009,.006)
+     part(face,ink,0,-.027,.152,.019,.013,.01);
+     part(face,"#ffbcc0",-.004,-.022,.16,.008,.004,.003);
+     if(p.id%4===0)for(const i of [-1,0,1])part(face,trim,i*.04,.093,.098-Math.abs(i)*.007,.011,.03,.009,i*.28,-.65);
+     if(p.id%4===1)for(const i of [-1,1])part(face,trim,i*.018,.083,.11,.016,.028,.009,-i*.51,-.45);
+     if(p.id%4===2){
+       part(face,trim,0,.085,.112,.023,.023,.01);
+       for(const i of [-1,1])part(face,cream,i*.042,.082,.105,.009,.009,.006)
      }
-     if(pattern===3)part(head,trim,0,.091,.112,.022,.029,.009).rotation.z=.6;
-     tail=new T.Group();mount.add(tail);tail.position.set(.109,.087,-.157);
-     if(f===3)part(tail,cream,.084,.031,-.043,.074,.067,.064);
-     else for(let i=0;i<8;i++){
-       const a=i*.32,r=(f===2?.067:.042)*(1-i*.028);
-       part(tail,i>5?trim:fur,.138*Math.sin(a),.066*(1-Math.cos(a)),.089*(1-Math.cos(a)),r,r,r)
+     if(p.id%4===3)for(const i of [-1,1])part(face,trim,0,.085,.11,.012,.034,.01,i*.78,-.55);
+     if(f===3)part(plume,cream,.055,.018,0,.059,.058,.06);
+     else{
+       const path=new T.CatmullRomCurve3([[0,0,0],[.076,.015,-.018],[.121,.061,.009],[.117,.074,.111],[.069,.075,.174]].map(a=>new T.Vector3(...a)));
+       const tube=new T.TubeGeometry(path,20,1,10,false);
+       const pos=tube.attributes.position,norm=tube.attributes.normal;
+       for(let i=0;i<pos.count;i++){
+         const t=Math.floor(i/11)/20,thick=(f===2?.057:.032)*(.74+.45*Math.sin(t*Math.PI))*(1-.96*t**8);
+         const v=path.getPointAt(t).addScaledVector(new T.Vector3().fromBufferAttribute(norm,i),thick);
+         plume.pos.push(...v.toArray());
+         const c=new T.Color(t>.72?trim:f===0&&t>.35&&t<.5?dark:fur);
+         plume.rgb.push(c.r,c.g,c.b)
+       }
+       plume.norm.push(...norm.array);plume.idx.push(...tube.index.array);tube.dispose()
      }
+     body=mesh(mount,paws,0,0,0);head=mesh(mount,face,0,.141,.105);
+     eyes=mesh(head,gaze,0,.002,0);tail=mesh(mount,plume,.108,.068,-.141)
    }
    return (car,mesh,t,still,rig=null,visible=true)=>{
-     mount.visible=visible&&selected>=0;
+     const preview=!!car.preview;
+     mount.visible=visible&&selected>=0&&(preview||display!=="off");
      if(!mount.visible)return;
      if(selected!==last){build(pets[selected]);last=selected}
-     const [z,y,angle]=(rig?roadMounts:mounts)[car.model];
-     mount.position.set(0,y,z);
+     const [z,y,angle]=(rig?roadMounts:mounts)[car.model]??royaleModels[car.model].mount;
+     const scale=preview?.93:display==="mini"?.51:.74;
+     mount.scale.setScalar(scale);
+     mount.position.set(.32,y-.005,z);
      mount.quaternion.copy(mesh.quaternion);
      if(rig){
        const pivot=rig.bodyPivot;
@@ -142,12 +195,14 @@ const wildPets=(()=>{
      mount.position.applyQuaternion(mesh.quaternion).add(mesh.position);
      mount.rotateX(angle);
      if(still)t=0;
-     body.scale.y=.123+.006*Math.sin(t*3);
-     head.position.y=.165+.006*Math.sin(t*3-.4);
-     head.rotation.z=.057*Math.sin(t*1.4)-car.steer*.056;
-     tail.rotation.x=.37*Math.sin(t*3.4);
-     for(const eye of eyes)eye.scale.y=t%4.25>4.1?.004:.034
+     body.scale.y=1+.035*Math.sin(t*3);
+     head.position.y=.147+.004*Math.sin(t*3-.4);
+     head.rotation.z=.041*Math.sin(t*1.4)-(still?0:car.steer*.04);
+     head.rotation.y=-.13+.06*Math.sin(t*.96);
+     head.rotation.x=-.17-angle*.62+.023*Math.sin(t*1.8);
+     tail.rotation.x=.17*Math.sin(t*3.4);
+     eyes.scale.y=1-.93*Math.max(0,1-Math.abs(t%4.25-4.1)/.108)
    }
  }
- return {attach,award,open,get coins(){return coins},get temporary(){return temporary}}
+ return {attach,award,open,get hatched(){return owned.length},get coins(){return coins},get temporary(){return temporary}}
 })();

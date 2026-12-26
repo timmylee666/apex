@@ -16,15 +16,18 @@ function circuit(points){
   }
   length+=Math.hypot(last.x-raw[0].x,last.z-raw[0].z);
   raw.push({...raw[0],s:length});
+  return sampleCourse(raw,length,true);
+}
+function sampleCourse(raw,length,loop){
   const line=[];
   const count=2*Math.round(length/2);
-  for(let j=0,i=1;j<count;j++){
-    const s=j*length/count;
+  for(let j=0,i=1;j<count+Number(!loop);j++){
+    const s=j===count?length:j*length/count;
     while(raw[i].s<s)i++;
     const a=raw[i-1],b=raw[i],f=(s-a.s)/(b.s-a.s);
     line.push({x:a.x+(b.x-a.x)*f,z:a.z+(b.z-a.z)*f});
   }
-  const n=line.length, get=i=>line[(i%n+n)%n];
+  const n=line.length, get=i=>line[loop?(i%n+n)%n:clamp(i,0,n-1)];
   line.forEach((p,i)=>{
     const a=get(i-2),b=get(i+2),h=Math.atan2(b.x-a.x,b.z-a.z);
     Object.assign(p,{h,sin:Math.sin(h),cos:Math.cos(h)});
@@ -60,7 +63,7 @@ function circuit(points){
     }
     return false;
   }
-  return {line,n,get,at,nearRoad};
+  return {line,n:count,get,at,nearRoad};
 }
 const routes=[
   {name:"松岭环道",tag:"松林 · 综合弯道",surface:1,path:circuit([[0,0],[0,115],[96,225],[290,250],[385,160],[330,25],[425,-125],[355,-230],[210,-205],[152,-85],[60,-160],[0,-105]])},
@@ -152,7 +155,8 @@ const fleet=[
   {brand:"Audi",name:"R8 V10",style:"出弯牵引强，高速转向稳定",paint:"#1462dc",engine:10.2,brake:16,grip:15,recovery:6,drag:.00149,wheelbase:2.63,steering:3.9,driftTurn:1.59,slipGain:.53,cockpit:1},
   {brand:"Mazda",name:"RX-7",style:"短轴灵活，适合连续漂移",paint:"#ffbf14",engine:8.2,brake:12.5,grip:11,recovery:3.5,drag:.00176,wheelbase:2.45,steering:5.1,driftTurn:2.08,slipGain:.85,cockpit:2},
   {brand:"Mercedes-AMG",name:"C 63 S Coupé",style:"双涡轮 V8 后驱，低扭充沛，适合长弯漂移",paint:"#a4abb4",engine:9.9,brake:15.5,grip:13.6,recovery:4.3,drag:.00159,wheelbase:2.847,steering:3.7,driftTurn:1.93,slipGain:.74,cockpit:2},
-  {brand:"Bugatti",name:"Chiron",style:"主线奖励 · 四涡轮 W16，高速稳定",paint:"#126bea",engine:13,brake:18,grip:16,recovery:6,drag:.000915,wheelbase:2.711,steering:3.55,driftTurn:1.48,slipGain:.46,cockpit:3}
+  {brand:"Bugatti",name:"Chiron",style:"主线奖励 · 四涡轮 W16，高速稳定",paint:"#126bea",engine:13,brake:18,grip:16,recovery:6,drag:.000915,wheelbase:2.711,steering:3.55,driftTurn:1.48,slipGain:.46,cockpit:3},
+  {brand:"Nissan",name:"GT-R R35",style:"宽体改装 · 双涡轮 V6，四驱出弯稳定",paint:"#344357",engine:10.9,brake:16,grip:15.6,recovery:6,drag:.00138,wheelbase:2.7725,steering:3.85,driftTurn:1.62,slipGain:.54,cockpit:2}
 ];
 let track=routes[0].path;
 // Conditions are interpolated on the physics clock, independently of rendering.
@@ -249,7 +253,8 @@ function chassis(b,dt,oldSpeed,yaw,spec,braking,hand){
     m[rate]+=dt*(frequency*frequency*(goal-m[axis])-1.48*frequency*m[rate]);
     m[axis]+=m[rate]*dt;
   }
-  const kerb=Math.abs(b.x) > config.width/2-.96&&Math.abs(b.x)<config.width/2+1.55;
+  const edge=(spec.width??config.width)/2;
+  const kerb=Math.abs(b.x)>edge-.96&&Math.abs(b.x)<edge+1.55;
   const bump=Math.min(1,b.v/8)*(kerb?.009*Math.sin(b.s*6.28):b.off?.005*Math.sin(b.s*10):0);
   spring("pitch",accel*.00113/stiffness,15+stiffness*3);
   spring("roll",lat*.00164/stiffness+bump*Math.sign(b.x),14+stiffness*3);
@@ -340,8 +345,20 @@ function step(car,key,dt,spec=config){
   if(car.flight){
     car.time+=dt;flyBridge(car,dt,config);return false;
   }
-  const oldSpeed=car.v;
-  const c=spec,p=track.get(Math.floor(car.s));
+  const buried=hazard?.kind==="snow"&&car.hazardHit&&car.hazardTimer>0;
+  driveCourse(car,key,dt,spec,track,buried);
+  streetContact(car);
+  encounter(car,dt);
+  if(track===routes[2].path&&bridgeGap(car.s))launchBridge(car);
+  if(car.s>=track.n){
+    car.s-=track.n;car.last=car.time;car.time=0;car.lap++;
+    return true;
+  }
+  return false;
+}
+// Shared circuit dynamics in road coordinates, independent of race events.
+function driveCourse(car,key,dt,c,course,buried=false){
+  const oldSpeed=car.v,p=course.get(Math.floor(car.s));
   car.off=Math.abs(car.x)>c.width/2;
   const target=Number(!!key.d)-Number(!!key.a);
 
@@ -359,7 +376,6 @@ function step(car,key,dt,spec=config){
   const boost=nitrous(car,key,dt);
   const accel=brake?-c.brake*weather.braking:(key.w||key.shift)?c.engine*weather.drive+boost:0;
   car.v=Math.max(0,car.v+dt*(accel-(hand?6*weather.braking:0)-Math.abs(car.slip)*3-.55-c.drag*car.v**2-(car.off?3+car.v*.25:0)));
-  const buried=hazard?.kind==="snow"&&car.hazardHit&&car.hazardTimer>0;
   const grip=c.grip*c.surface*lateral*(car.off?.58:1)*(brake?.8:1)*(buried?.64:1);
   // Increase path rotation independently of visual body slip.
   const turn=car.steer*(1+(c.driftTurn-1)*drift)+car.slip*(hand?.28:.58);
@@ -378,14 +394,6 @@ function step(car,key,dt,spec=config){
   chassis(car,dt,oldSpeed,yaw,c,brake,hand);
   if(car.v||car.time)car.time+=dt;
   car.s+=ds;
-  streetContact(car);
-  encounter(car,dt);
-  if(track===routes[2].path&&bridgeGap(car.s))launchBridge(car);
-  if(car.s>=track.n){
-    car.s-=track.n;car.last=car.time;car.time=0;car.lap++;
-    return true;
-  }
-  return false;
 }
 if(typeof module!=="undefined")module.exports={track,step,fresh};
 
@@ -398,7 +406,9 @@ const difficulties=[
 ];
 function grid(selected=0,level=1){
   return [1,2,3].map((offset,i)=>{
-    const id=(selected+offset)%(fleet.length-1),stock=fleet[id],lane=i%2?2.3:-2.3;
+    let id=selected;
+    for(let step=0;step<offset;step++)do{id=(id+1)%fleet.length}while(fleet[id].brand==="Bugatti");
+    const stock=fleet[id],lane=i%2?2.3:-2.3;
     const skill=difficulties[level];
     // Fixed garage builds, independent of the player's speed or race position.
     const upgrade=(value,max)=>value+(max-value)*skill.tune;
