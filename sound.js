@@ -81,6 +81,70 @@ function createSound(ctx){
     src.onended=()=>stereo.disconnect();
     src.start(at,kind==="noise"?Math.random()*2:0);src.stop(at+duration+.01);
   }
+  // Embedded PCM works even when opening index.html directly from disk.
+  const nextBreak=new Map();
+  function decodePCM(encoded,rate){
+    const bytes=Uint8Array.from(atob(encoded),ch=>ch.charCodeAt(0));
+    const pcm=new DataView(bytes.buffer);
+    const clip=ctx.createBuffer(1,bytes.length/2,rate);
+    const data=clip.getChannelData(0);
+    for(let i=0;i<data.length;i++)data[i]=pcm.getInt16(i*2,true)/32768;
+    return clip
+  }
+  const woodClips=woodAudio.map(encoded=>decodePCM(encoded,48000));
+  const airClips=new Map(),airSources=new Set();
+  let plane=null;
+  function airSource(name,level,loop=false){
+    if(!airClips.has(name))airClips.set(name,decodePCM(airDropAudio[name],24000));
+    const out=gain(limiter,level);
+    const src=node("BufferSource",out,{buffer:airClips.get(name),loop});
+    airSources.add(src);
+    src.onended=()=>{airSources.delete(src);src.disconnect();out.disconnect()};
+    src.start();
+    return {src,out}
+  }
+  function stopAir(){
+    for(const src of airSources)src.stop();
+    airSources.clear();plane=null
+  }
+  function flightSound(shot,opened){
+    // The normal driving mixer is suspended while selecting a drop point.
+    set(trackBus.gain,0,.045);set(results.gain,0,.02);
+    if(muted||document.hidden||!loudness)return;
+    set(volume.gain,loudness*.76,.025);
+    const t=shot.time;
+    if(t<3){
+      if(!plane)plane=airSource("plane",0,true);
+      const away=clamp(t/3,0,1);
+      set(plane.out.gain,.71*(1-away)**2,.085);
+      set(plane.src.playbackRate,1-.14*away,.13)
+    }else if(plane){
+      plane.src.stop();plane=null
+    }
+    if(opened){
+      airSource("chute",.94);
+      window.dispatchEvent(new CustomEvent("apex-impact",{detail:260}))
+    }
+  }
+  function touchdown(impact){
+    if(muted||document.hidden||!loudness||paused)return;
+    const force=clamp(impact,0,1);
+    airSource("land",.52+.92*force);
+    if(force>.4)window.dispatchEvent(new CustomEvent("apex-impact",{detail:220}))
+  }
+  function woodBreak(tree,speed,distance=0,pan=0,player=true){
+    if(muted||!loudness||paused||document.hidden||distance>38)return;
+    const t=time(),key=(player?2:0)+Number(tree);
+    if(t<(nextBreak.get(key)??0))return;
+    nextBreak.set(key,t+(tree?.26:.155));
+    const stereo=node("StereoPanner",mix,{pan:clamp(pan,-.85,.85)});
+    const strength=1.05+.55*Math.min(1,Math.abs(speed)/45);
+    const out=gain(stereo,strength*(player?1:.33*(1-distance/38)**2));
+    const src=node("BufferSource",out,{buffer:woodClips[Number(tree)],playbackRate:(tree?.93:1)+.075*(Math.random()-.5)});
+    src.onended=()=>{src.disconnect();out.disconnect();stereo.disconnect()};
+    if(player)window.dispatchEvent(new CustomEvent("apex-impact",{detail:tree?185:230}));
+    src.start()
+  }
   function crack(v,strength=1,wait=0){
     const a=v.pop*strength;
     event(motors,"noise",870,0,a*2,.14,0,wait);
@@ -410,5 +474,5 @@ function createSound(ctx){
       case "final":chime(bus,[220,329.63,440,554.37],.082,.26);break;
     }
   }
-  return {update,filmCue,gridCue,loadGrid,stopGrid,preview(){previewStart=time()},silence(){stopGrid();set(volume.gain,0,.012)}};
+  return {update,flightSound,touchdown,stopAir,woodBreak,filmCue,gridCue,loadGrid,stopGrid,preview(){previewStart=time()},silence(){stopAir();stopGrid();set(volume.gain,0,.012)}};
 }

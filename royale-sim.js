@@ -6,6 +6,50 @@ const Wilds=(()=>{
  const direction=(a,b)=>atan2(b.x-a.x,b.z-a.z);
  const bend=x=>78*sin(x/310)+32*sin(x/167);
  const road=(x,z)=>Math.min(abs(x-bend(z)-560*Math.round((x-bend(z))/560)),abs(z-bend(x)-560*Math.round((z-bend(x))/560)));
+ // District edges follow the mountain basins rather than a longitude.
+ const districts=[{name:"山谷",color:"#7ce8ad"},{name:"高速",color:"#ffcb5b"},{name:"城市",color:"#8ecaff"}];
+ const towns=[[1420,-340,935,890],[-1560,-1530,845,675],[-1110,1030,665,585],
+   [1010,1790,810,620],[-185,-2210,535,545],[-2470,80,495,710],[2520,790,510,720]];
+ const expressRoutes=[[0,0],[0,-1680],[0,2240],[1,-1120],[1,1120]];
+ function freewayDistance(x,z){
+   const a=x-bend(z),b=z-bend(x);
+   return Math.min(abs(a),abs(a+1680),abs(a-2240),abs(abs(b)-1120))
+ }
+ const streetHalfWidth=8;
+ const express=(x,z)=>freewayDistance(x,z)<streetHalfWidth;
+ const urbanGrid=new Uint8Array(321*321);
+ for(let j=0;j<=320;j++)for(let i=0;i<=320;i++){
+   const x=i*20-limit,z=j*20-limit;
+   const u=x+66*sin(z*.006)+28*cos((x+z)*.012),v=z+56*sin(x*.008);
+   let field=0;
+   for(const [cx,cz,rx,rz] of towns){
+     const r=((u-cx)/rx)**2+((v-cz)/rz)**2;
+     field=Math.max(field,smooth((1.32-r)/.59))
+   }
+   urbanGrid[j*321+i]=Math.round(field*255)
+ }
+ function urban(x,z){
+   const u=cap((x+limit)/20,0,319.999),v=cap((z+limit)/20,0,319.999);
+   const i=u|0,j=v|0,k=j*321+i,a=u-i,b=v-j;
+   return ((1-b)*((1-a)*urbanGrid[k]+a*urbanGrid[k+1])+b*((1-a)*urbanGrid[k+321]+a*urbanGrid[k+322]))/255
+ }
+ function district(x,z=0){
+   const d=freewayDistance(x,z);
+   return districts[d<18?1:urban(x,z)>.55?2:d<138?1:0]
+ }
+ const street=(x,z)=>urban(x,z)>.55&&Math.min(abs(x-100*Math.round(x/100)),abs(z-100*Math.round(z/100)))<streetHalfWidth;
+ function isPaved(x,z){
+   const d=road(x,z);
+   if(d<streetHalfWidth)return true;
+   if(urban(x,z)>.55)return street(x,z);
+   return d<10.2&&freewayDistance(x,z)>10.2
+ }
+ function traceExpress(g){
+   g.beginPath();
+   for(const [axis,offset] of expressRoutes)for(let u=-3200;u<=3200;u+=40){
+     const v=offset+bend(u);g[u===-3200?"moveTo":"lineTo"](axis?u:v,axis?v:u)
+   }
+ }
  // Broad passes and terraces share one continuous surface with the tyres.
  function smooth(t){t=cap(t,0,1);return t*t*(3-2*t)}
  // Keep paved lanes and shoulders level, including the vertices of coarse terrain tiles.
@@ -64,7 +108,7 @@ const Wilds=(()=>{
    }
  }
  for(let i=0;i<pass.points.length-1;i++)pass.points[i].a=direction(pass.points[i],pass.points[i+1]);
- function surface(x,z,roaming){
+ function surface(x,z,roaming,baseRelief=false){
    if(roaming&&z< -limit)return passHeight(x,z);
    const offset=abs(x-danger.x),along=abs(z-danger.z);
    if(offset<85&&along<danger.halfLength){
@@ -76,7 +120,13 @@ const Wilds=(()=>{
    let blend=smooth((distance-34)/132);
    if(offset<85&&along<danger.halfLength)blend*=Math.max(smooth((offset-32)/53),smooth((along-195)/45));
    const elevation=roaming?roamLandscape(x,z):landscape(x,z);
-   return 3+(elevation-3)*blend*(roaming?smooth((z+limit)/160):1)
+   if(baseRelief)return 3+(elevation-3)*blend;
+   if(roaming)return 3+(elevation-3)*blend*smooth((z+limit)/160);
+   const town=urban(x,z);
+   const lake=basin(x,z);
+   const dry=lake?smooth((hypot(x-lake.x,z-lake.z)-118)/108):1;
+   const west=(1-smooth((x+570)/420))*dry;
+   return 3+(elevation-3)*blend*(1+.32*west)*(1-town*dry)
  }
  const height=(x,z)=>surface(x,z,false);
  const roamHeight=(x,z)=>surface(x,z,true);
@@ -126,12 +176,84 @@ const Wilds=(()=>{
    const d=hypot(x-l.x,z-l.z),edge=d/r+6;
    return bank+(natural(x,z)-bank)*smooth((d-edge)/(232-edge))
  }
+ // One bounded patch per cell. Use a separate seed so loot and opponents
+ // retain their own random sequence. Long axis is local u.
+ const blocks=[],lots=new Map();
+ const lotKey=(x,z)=>Math.floor(x/100)*100+Math.floor(z/100);
+ for(let i=-32;i<32;i++)for(let j=-32;j<32;j++){
+   const x=i*100+50,z=j*100+50;
+   if(urban(x,z)<1||road(x,z)<58||basin(x,z)||runway(x,z,65))continue;
+   if([[-40,0],[40,0],[0,-40],[0,40]].some(([u,v])=>urban(x+u,z+v)<.98||basin(x+u,z+v)))continue;
+   let seed=Math.imul(i+79,73856093)^Math.imul(j+97,19349663);
+   seed=Math.imul(seed^(seed>>>16),0x45d9f3b)>>>0;
+   if(seed%19===0)continue;
+   const downtown=Math.max(...towns.map(([cx,cz,rx,rz],k)=>
+     (k===0?1:k===1||k===3?.62:.29)*(1-smooth(hypot((x-cx)/rx,(z-cz)/rz)))));
+   const style=seed%7;
+   const w=21+(seed>>>4)%12,d=20+(seed>>>11)%13;
+   const floors=style===0?2:style===1?3+(seed>>>18)%4:style===2?5+(seed>>>17)%5:
+     5+(seed>>>18)%8+Math.round(downtown*(8+(seed>>>9)%32));
+   const h=5.6+3.55*(floors-1);
+   const b={x,z,w,d,h,seed,style};
+   blocks.push(b);lots.set(lotKey(x,z),b)
+ }
+ function building(x,z,margin=0){
+   const b=lots.get(lotKey(x,z));
+   return b&&abs(x-b.x)<b.w+margin&&abs(z-b.z)<b.d+margin?b:null
+ }
+ function contactBlock(c,px,pz,dt){
+   const b=building(c.x,c.z,2.3);
+   if(!b||c.lift>b.h){c.wall=null;return}
+   const dx=c.x-b.x,dz=c.z-b.z;
+   const across=abs(px-b.x)>=b.w+2.3||abs(pz-b.z)<b.d+2.3&&b.w-abs(dx)<b.d-abs(dz);
+   if(across)c.x=b.x+(dx>=0?1:-1)*(b.w+2.31);
+   else c.z=b.z+(dz>=0?1:-1)*(b.d+2.31);
+   const a=c.a-c.slip;
+   const normal=across?sin(a):cos(a);
+   const tangent=across?cos(a):sin(a);
+   // Deflect along the facade so a head-on impact can be steered out of.
+   c.a+=(across?-1:1)*Math.sign(normal*(tangent||1))*Math.min(.32,abs(normal));
+   // Keep a consistent slide direction until the corner clears. Otherwise
+   // aiming at a point behind the wall repeatedly cancels lateral movement.
+   if(c.wall!==b||c.wallAxis!==across){
+     c.wall=b;c.wallAxis=across;c.wallSide=Math.sign(tangent*c.v)||1;
+     c.v*=1-.56*abs(normal)
+   }
+   if(abs(tangent)>.55)c.wallSide=Math.sign(tangent*c.v)||c.wallSide;
+   const slide=c.wallSide*abs(c.v)*dt*Math.max(.45,abs(tangent));
+   if(across)c.z=pz+slide;else c.x=px+slide
+ }
+ // Preserve the obstacle seed sequence when the district relief changes.
+ const originalHeight=(x,z)=>surface(x,z,false,true);
+ const roughGrid=new Array(50*50).fill(null);
+ let roughSeed=8571;
+ function roughRoll(){roughSeed=(Math.imul(roughSeed,1664525)+1013904223)>>>0;return roughSeed/4294967296}
+ for(let i=0;i<roughGrid.length;i++){
+   const x=(i%50)*128-limit+30+Math.floor(roughRoll()*69);
+   const z=Math.floor(i/50)*128-limit+30+Math.floor(roughRoll()*69);
+   if(roughRoll()>.74||road(x,z)<49||runway(x,z,40)||water(x,z)||
+      water(x-25,z)||water(x+25,z)||water(x,z-25)||water(x,z+25))continue;
+   if(hypot(originalHeight(x+8,z)-originalHeight(x-8,z),originalHeight(x,z+8)-originalHeight(x,z-8))>5)continue;
+   const patch={x,z,swap:roughRoll()<.5,kind:roughRoll()<.5?1:2};
+   if(urban(x,z)<.08&&hypot(height(x+8,z)-height(x-8,z),height(x,z+8)-height(x,z-8))<=5)roughGrid[i]=patch
+ }
+ function roughAt(x,z,margin=0){
+   if(abs(x)>=limit||abs(z)>=limit)return 0;
+   const p=roughGrid[Math.floor((x+limit)/128)+50*Math.floor((z+limit)/128)];
+   if(!p)return 0;
+   const u=p.swap?z-p.z:x-p.x,v=p.swap?x-p.x:z-p.z;
+   if((u/(25+margin))**2+(v/(11+margin))**2>1)return 0;
+   return p.kind===2&&abs(u)<4-margin?0:p.kind
+ }
  const tiers=[1,2,3,4,5,6,7,8,9,10,7,9,8,9,6,4,10,10,4,9];
  // Preserve the original model indices and fill each tier to ten cars.
  for(let level=1;level<=10;level++){
    const existing=tiers.filter(t=>t===level).length;
    for(let i=existing;i<10;i++)tiers.push(level)
  }
+ const trailStart=tiers.length;
+ for(let i=0;i<50;i++)tiers.push(1+Math.floor(i/5));
+ const isOffroad=model=>model>=trailStart&&model<tiers.length;
  const fieldSize=50,dropMin=300,dropMax=360,dropSpacing=95;
  // Open-world bypass around the garage. Keep the battle road grid unchanged.
  function bypass(u){return 76*Math.exp(-u*u/17600)}
@@ -315,7 +437,7 @@ const Wilds=(()=>{
      if(i===1)p=ahead(85+rand(60),pick([-6,6]));
      if(i>1)for(let k=0;k<120;k++){
        p=k<24&&random()<.4?point(pick(hot),100+rand(430),rand(2*PI)):point(center,300+rand(1880),rand(2*PI));
-       if(!water(p.x,p.z)&&range(p,spawn)>350&&cars.every(b=>range(b,p)>185))break
+       if(!water(p.x,p.z)&&!roughAt(p.x,p.z,5)&&!building(p.x,p.z,7)&&range(p,spawn)>350&&cars.every(b=>range(b,p)>185))break
      }
      const style=pick(["猎手","搜集者","冲刺手","截击手","领航员"]);
      const level=1;
@@ -339,31 +461,51 @@ const Wilds=(()=>{
      };
      s.relocate({x:0,z:0,a:atan2(bend(10),10)})
    }
+   // Reserve random high-tier rolls for later waves, never specific models.
+   const waves=[[],[],[]];
+   s.dropCap=4;
    function drop(p,level){
+     if(level>4){
+       waves[Math.floor((level-5)/2)].push(level);
+       level=random()<.6?2:3
+     }
      boxes.push({...p,level,model:pick(models[level]),used:false})
    }
-   if(!roam)drop(ahead(37+rand(42),rand(7)-3.5),2+Math.floor(rand(3)));
+   if(!roam){
+     const p=ahead(37+rand(42),rand(7)-3.5);
+     drop(p,pick([2,2,2,2,2,2,2,3,3,3,3,4]))
+   }
    const count=roam?0:dropMin+Math.floor(rand(dropMax-dropMin+1));
    for(let k=0;boxes.length<count&&k<count*12;k++){
      const clustered=random()<.23;
      const p=clustered?point(pick(hot),rand(460),rand(2*PI)):
        random()<.55?roadPoint(rand(5800)-2900,Math.floor(rand(11))-5,random()<.5,rand(20)-10):
        {x:rand(5800)-2900,z:rand(5800)-2900};
-     if(range(p,zone)>zone.initial-150||water(p.x,p.z)||runway(p.x,p.z,10)||range(p,spawn)<185||
+     if(range(p,zone)>zone.initial-150||water(p.x,p.z)||runway(p.x,p.z,10)||roughAt(p.x,p.z,5)||building(p.x,p.z,7)||range(p,spawn)<185||
         boxes.some(b=>(p.x-b.x)**2+(p.z-b.z)**2<dropSpacing**2))continue;
-     // The guaranteed model slots below already supply 30 level 8–10 drops.
-     // Limit extra high tiers to 3% on open ground and 6% in hotspots.
-     const roll=random(),rare=clustered?.06:.03;
-     const level=roll<rare
-       ? (roll<rare*.08?10:roll<rare*.33?9:8)
-       : 2+Math.floor(((roll-rare)/(1-rare))**(clustered?1.45:2.15)*6);
+     // Reserve 80% of random slots for low tiers. Rescale the rest to
+     // preserve the existing hotspot advantage and relative tier weights.
+     const lowShare=.8,roll=random(),rare=clustered?.06:.03;
+     const tierRoll=(roll-lowShare)/(1-lowShare);
+     let level;
+     if(roll<lowShare)level=roll<lowShare*.6?2:3;
+     else if(tierRoll<rare)level=tierRoll<rare*.08?10:tierRoll<rare*.33?9:8;
+     else level=2+Math.floor(((tierRoll-rare)/(1-rare))**(clustered?1.45:2.15)*6);
      drop(p,level)
    }
-   // Reserve one random drop for each non-starter, keeping the first easy drop.
-   const slots=shuffle(boxes.slice(1));
-   for(const model of models.slice(2).flat()){
-     const box=slots.pop();if(!box)break;
-     box.model=model;box.level=tiers[model]
+   function unlockDrops(){
+     while(s.dropCap<10){
+       const wave=(s.dropCap-4)/2;
+       if(s.time+1e-8<30*(wave+1))break;
+       s.dropCap+=2;
+       // Upgrade existing low-tier drops in place. Never respawn a claimed box.
+       const slots=shuffle(boxes.slice(1).filter(b=>!b.used&&b.level<4&&range(b,zone)<zone.radius-26));
+       for(const level of waves[wave]){
+         const box=slots.pop();
+         if(!box)break;
+         box.level=level;box.model=pick(models[level])
+       }
+     }
    }
    function nearest(c,items,filter,r){
      let best;
@@ -380,20 +522,31 @@ const Wilds=(()=>{
      box.used=true;s.collected=(s.collected||0)+1;equip(me,box.model);tell("空投已领取  ·  Lv."+me.level,1.5);return true
    };
    // Use the same signed bearing for everyone, including computer drivers.
-   const bearing=()=>pick([-1,1])*pick([12+rand(19),32+rand(28),61+rand(29)])*PI/180;
+   // Keep navigation, AI route planning and scoring on the same simulation clock.
+   const revealDelay=3;
+   s.visibleGoal=(c=me)=>{
+     const race=c.duel;
+     return s.time+1e-8<(race?race.go:s.ready)?null:(race?.goal||s.goal||null)
+   };
    function start(a,b){
      if(!open()||!eligible(a)||!eligible(b)||a===b)return;
      const mid={x:(a.x+b.x)/2,z:(a.z+b.z)/2};
      let angle=direction(a,b)+PI/2;
      if(random()<.5)angle+=PI;
-     const r=640+rand(400),offset=bearing();
+     const r=640+rand(400);
      let goal=point(mid,r,angle);
      const inside=p=>range(p,zone)<radiusAt(s.time+27)-55;
      if(!inside(goal))goal=point(mid,r,angle+PI);
      if(!inside(goal))goal=point(mid,Math.min(r,range(mid,zone)+600),direction(mid,zone));
-     const d={a,b,goal,go:s.time+6};
+     if(roughAt(goal.x,goal.z,5)||building(goal.x,goal.z,9)){
+       // Slide along the original bearing to preserve equal duel distances.
+       for(const offset of [-36,36,-64,64,-105,105,-150,150]){
+         const clear=point(goal,offset,direction(mid,goal));
+         if(inside(clear)&&!water(clear.x,clear.z)&&!roughAt(clear.x,clear.z,5)&&!building(clear.x,clear.z,9)){goal=clear;break}
+       }
+     }
+     const d={a,b,goal,go:s.time+revealDelay};
      a.duel=b.duel=d;duels.push(d);
-     for(const c of [a,b]){ground(c);c.v=0;c.a=direction(c,goal)-offset;c.boost=1;c.slip=0;c.steer=0}
      if(a===me||b===me){
        s.launch={at:s.time,go:d.go,incoming:b===me};s.until=0
      }
@@ -401,23 +554,22 @@ const Wilds=(()=>{
    s.challenge=()=>{const b=s.rival();if(b)start(me,b);return !!b};
    function final(){
      if(s.reward)s.claim(false);
-     s.feedUntil=0;s.phase="final";s.ready=s.time+8;
+     s.feedUntil=0;s.phase="final";s.ready=s.time+revealDelay;
      duels.length=0;
-     const a=rand(PI*2),goal=s.goal=point(zone,zone.final-170,a);
-     const offset=bearing(),distance=2*zone.final-400+rand(100);
-     let lane=0;
-     for(const c of cars.filter(c=>c.alive)){
-       ground(c);
-       const p=point(goal,distance,a+PI+(lane%2?-1:1)*Math.ceil(lane/2)*9/distance);
-       lane++;
-       Object.assign(c,p,{outside:0,a:direction(p,goal)-offset,v:0,boost:1,slip:0,steer:0,duel:null})
+     // A rolling finish beyond the old boundary, well inside the terrain.
+     const angle=rand(2*PI),distance=zone.final+650+rand(550);
+     for(let i=0;i<24;i++){
+       const p=point(zone,distance,angle+i*PI/12);
+       if(!water(p.x,p.z)&&!roughAt(p.x,p.z,5)&&!building(p.x,p.z,9)){s.goal=p;break}
      }
+     if(!s.goal)s.goal={x:bend(distance),z:distance};
+     for(const c of cars){c.duel=null;c.outside=0}
      s.launch={at:s.time,go:s.ready};s.until=0
    }
    function check(){
      if(s.phase==="hunt"&&s.alive===1){
        s.reward=null;me.rank=1;finishers.push(me);s.phase="over"
-     }else if(s.phase==="hunt"&&zone.radius<=zone.final)final()
+     }
    }
    function expire(c){
      const d=c.duel;
@@ -534,11 +686,13 @@ const Wilds=(()=>{
          for(let i=1;i<=5;i++){
            const x=a.x+(b.x-a.x)*i/5,z=a.z+(b.z-a.z)*i/5;
            const h=height(x,z),grade=(h-prev)/step;
-           const highway=road(x,z)<10;
+           const highway=isPaved(x,z);
            if(highway)paved++;
-           cost+=step*(1+(water(x,z)?.48:0)-(highway?(navigator?.28:.19):0)
-             +Math.max(0,grade-.14)*.72+Math.max(0,abs(grade)-.47)*.65);
-           if(Math.hypot(x-zone.x,z-zone.z)>radiusAt(s.time+hypot(x-c.x,z-c.z)/45)-45)cost+=50;
+           if(building(x,z,6))cost+=115;
+           if(!highway&&roughAt(x,z))cost+=navigator?34:speedster?5:14;
+           cost+=step*(1+(water(x,z)?.48:0)-(highway?(isOffroad(c.model)?.045:navigator?.28:.19):0)
+             +Math.max(0,grade-.14)*(isOffroad(c.model)?.42:.72)+Math.max(0,abs(grade)-.47)*.65);
+           if(s.phase==="hunt"&&Math.hypot(x-zone.x,z-zone.z)>radiusAt(s.time+hypot(x-c.x,z-c.z)/45)-45)cost+=50;
            prev=h
          }
        }
@@ -552,18 +706,31 @@ const Wilds=(()=>{
    }
    function drive(c,dt,keys){
      const height=s.track?.height||(roam?roamHeight:Wilds.height),road=s.track?.road||(roam?roamRoad:Wilds.road);
-     const ai=c!==me,d=c.duel,goal=d?.goal||s.goal;
-     if((d&&s.time<d.go)||s.time<s.ready||c.rank)return;
+     const ai=c!==me,d=c.duel,goal=s.visibleGoal(c);
+     if(c.rank||(roam&&s.time<s.ready))return;
      let steer=Number(!!keys.a)-Number(!!keys.d),throttle=keys.w?1:keys.s?-1:0,boost=keys.shift,slide=keys[" "];
      if(ai){
-       const target=goal?raceLine(c,goal,range(c,goal)):c.target||center,da=direction(c,target)-c.a,err=atan2(sin(da),cos(da));
+       let target=goal?raceLine(c,goal,range(c,goal)):c.target||center;
+       if(!s.track&&urban(c.x,c.z)>.1){
+         const a=direction(c,target),reach=Math.min(range(c,target),72);
+         for(let r=5;r<reach;r+=7){
+           const b=building(c.x+sin(a)*r,c.z+cos(a)*r,5);
+           if(!b)continue;
+           const dx=c.x-b.x,dz=c.z-b.z;
+           const sx=Math.sign(target.x-b.x)||1,sz=Math.sign(target.z-b.z)||1;
+           if(abs(dx)-b.w>abs(dz)-b.d)target={x:b.x+Math.sign(dx)*(b.w+10),z:b.z+sz*(b.d+12)};
+           else target={x:b.x+sx*(b.w+12),z:b.z+Math.sign(dz)*(b.d+10)};
+           break
+         }
+       }
+       const da=direction(c,target)-c.a,err=atan2(sin(da),cos(da));
        const remaining=range(c,goal||target),angle=abs(err);
        const cornerSpeed=cap(48/(1+angle*4),9,48);
        steer=cap(err*3.6,-1,1);throttle=angle>.25&&c.v>cornerSpeed?-1:1;
        // Release the button between bursts so the shared tank can recharge.
        const escape=!goal&&(c.tactic==="回圈"||c.tactic==="避战");
        const sprint=goal&&remaining<Math.max(170,c.v*(c.style==="冲刺手"?6:4));
-       const behind=d&&range(d.a===c?d.b:d.a,goal)+25<remaining;
+       const behind=goal&&d&&range(d.a===c?d.b:d.a,goal)+25<remaining;
        const reserve=escape||sprint||behind?0:goal?(c.style==="冲刺手"?.36:.17):.45;
        if(c.boost<=reserve)c.charging=true;
        if(c.boost>=reserve+.16||sprint||escape||behind)c.charging=false;
@@ -571,7 +738,9 @@ const Wilds=(()=>{
          &&(goal||escape||remaining>230||c.tactic==="截击");
        slide=false
      }
-     const on=road(c.x,c.z)<10.2||runway(c.x,c.z),speed=abs(c.v);
+     const battle=!roam&&!s.track,fast=battle&&express(c.x,c.z);
+     const on=(battle?fast||isPaved(c.x,c.z):road(c.x,c.z)<10.2)||runway(c.x,c.z),speed=abs(c.v);
+     const trail=battle&&isOffroad(c.model),dirt=trail&&!on;
      const airborne=c.lift>0,base=height(c.x,c.z);
      if(roam){
        if(!airborne)tyres(s,c,dt,steer,throttle,boost,slide,height);
@@ -585,12 +754,25 @@ const Wilds=(()=>{
      const grade=(height(c.x+dx*3,c.z+dz*3)-height(c.x,c.z))/3;
      const jet=!!boost&&c.boost>0&&c.v>4;
      c.boost=cap(c.boost+dt*(jet?-.23:boost?0:.043),0,1);
-     const max=(1+balance*.45)*(40+c.level*4.2)*(on?1:.82)*(ai?(goal?c.skill:c.skill*.9):1);
-     const accel=(1-balance)*(8+c.level*.97)*(ai?c.skill:1);
+     const max=(1+balance*.45)*(40+c.level*4.2)*(trail?(fast?.91:on?.84:.98):fast?1.12:on?1:.82)*(ai?(goal?c.skill:c.skill*.9):1);
+     const accel=(1-balance)*(8+c.level*.97)*(ai?c.skill:1)*(trail?(on?.85:1.13):1);
      const push=throttle>0?accel:throttle<0?(c.v>0?-25:-6):0;
-     c.v+=dt*(push+(jet?15:0)-grade*6-accel*c.v*speed/(max*max));
-     const slow=(water(c.x,c.z)?5.5:on?.45:1.6)+(slide?4:0)+(throttle?0:2);
+     // Low gear keeps both human and AI cars moving on steep valley exits.
+     const resistance=battle&&throttle>0&&grade>0?Math.min(grade*(dirt?3.5:6),accel-4.5+speed*.73):grade*6;
+     c.v+=dt*(push+(jet?15:0)-resistance-accel*c.v*speed/(max*max));
+     const slow=(water(c.x,c.z)?5.5:on?.45:dirt?.68:1.6)+(slide?4:0)+(throttle?0:2);
      c.v=cap(Math.sign(c.v)*Math.max(0,abs(c.v)-dt*slow),-12,max+22);
+     }
+     // Rolling resistance acts on excess speed, never locks the wheels.
+     if(!roam&&!s.track&&!airborne&&!on){
+       const patch=roughAt(c.x,c.z);
+       if(patch){
+         const crawl=(patch===1?6:9)+(trail?4:0);
+         const excess=Math.max(0,abs(c.v)-crawl);
+         c.v-=Math.sign(c.v)*excess*(1-Math.exp(-dt*(trail?.62:1)*(patch===1?3.4:4.6)));
+         if(!ai&&excess>6&&s.time>=s.until&&!s.reward)
+           tell(patch===1?"陷入泥潭 · 绕开深色泥地":"碎石阻滞 · 从中间缺口穿过",1.4)
+       }
      }
      // While airborne preserve horizontal momentum. The wheels cannot brake or steer the flight.
      const vx=sin(c.a-c.slip),vz=cos(c.a-c.slip);
@@ -598,7 +780,7 @@ const Wilds=(()=>{
      let takeoff=false;
      const ramp=abs(c.x-danger.x)<=danger.halfWidth&&abs(c.z-danger.z)<danger.lip;
      if(!s.track&&!ai&&!airborne&&s.time-c.landed>.14&&
-        (ramp?c.v>30:roam&&c.v>8&&!runway(c.x,c.z)&&c.surface!=="lake")){
+        (ramp?c.v>30:(roam?c.v>8&&c.surface!=="lake":c.v>24&&road(c.x,c.z)>34&&!water(c.x,c.z))&&!runway(c.x,c.z))){
        const ahead=height(c.x+vx*1.5,c.z+vz*1.5);
        const behind=height(c.x-vx*1.5,c.z-vz*1.5);
        const curvature=(2*base-ahead-behind)/2.25;
@@ -623,6 +805,7 @@ const Wilds=(()=>{
          c.bank=Math.atan((height(c.x+vz,c.z-vx)-height(c.x-vz,c.z+vx))*.5)
        }
      }
+     const px=c.x,pz=c.z;
      c.travel=(c.travel||0)+step;c.x+=vx*step;c.z+=vz*step;
      if(roam){
        c.x+=c.shoveX*dt;c.z+=c.shoveZ*dt;
@@ -655,6 +838,7 @@ const Wilds=(()=>{
          c.lift=c.vy=c.airTime=c.airMetres=0
        }
      }
+     if(battle)contactBlock(c,px,pz,dt);
      if(s.hit&&speed>1)s.hit(c);
    }
 
@@ -662,28 +846,31 @@ const Wilds=(()=>{
      if(s.phase==="over")return;
      s.time+=dt;
      if(roam){drive(me,dt,keys);s.explore?.();return}
-     zone.radius=radiusAt(s.time);
+     if(s.phase==="hunt"){
+       zone.radius=radiusAt(s.time);
+       if(zone.radius<=zone.final)final();else unlockDrops()
+     }
      if(s.reward&&s.time>=s.reward.end-1e-8)s.claim(false);
      if(s.phase==="hunt")plan();
      const arrivals=[];
      for(const c of cars){
        if(!c.alive||c.rank)continue;
-       const goal=c.duel?.goal||s.goal,before=goal&&range(c,goal);
+       const goal=s.visibleGoal(c),before=goal&&range(c,goal);
        drive(c,dt,keys);
-       c.outside=range(c,zone)>zone.radius?c.outside+dt:0;
+       c.outside=s.phase==="hunt"&&range(c,zone)>zone.radius?c.outside+dt:0;
        if(goal){
          const after=range(c,goal);
-         if(after<=20&&s.time>=(c.duel?.go||s.ready))arrivals.push([Math.max(0,before-20)/Math.max(.00001,before-after),c])
+         if(after<=20)arrivals.push([Math.max(0,before-20)/Math.max(.00001,before-after),c])
        }
      }
      for(const c of cars){
-       if(c.alive&&!c.rank&&c.outside>=zone.grace-1e-8)expire(c);
+       if(s.phase==="hunt"&&c.alive&&!c.rank&&c.outside>=zone.grace-1e-8)expire(c);
        if(s.phase==="over")return;
      }
      for(const [,c] of arrivals.sort((a,b)=>a[0]-b[0])){
        if(!c.alive)continue;
        if(c.duel)resolve(c.duel,c);
-       else if(s.phase==="final"&&s.time>=s.ready){
+       else if(s.phase==="final"){
          c.rank=finishers.push(c);c.v=0;
 
        }
@@ -694,6 +881,6 @@ const Wilds=(()=>{
    };
    return s
  }
- return {pass,surfaceAt,contact,danger,runway,roamHeight,roamRoad,avenue,fieldSize,dropMin,dropMax,dropSpacing,lakes,shore,water,match,tiers,bend,road,height,range,direction,limit}
+ return {isOffroad,towns,urbanGrid,urban,expressRoutes,freewayDistance,traceExpress,districts,district,blocks,building,express,street,streetHalfWidth,isPaved,roughGrid,roughAt,pass,surfaceAt,contact,danger,runway,roamHeight,roamRoad,avenue,fieldSize,dropMin,dropMax,dropSpacing,lakes,shore,water,match,tiers,bend,road,height,range,direction,limit}
 })();
 if(typeof module!=="undefined")module.exports=Wilds;

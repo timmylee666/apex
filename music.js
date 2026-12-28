@@ -25,8 +25,30 @@
       tx.onabort=()=>reject(tx.error);
     });
   }
+  // Temporarily lower both built-in and imported music without changing user settings.
+  let duckUntil=0,recovery=0;
+  function mixVolume(){
+    const t=clamp((performance.now()-duckUntil)/380,0,1);
+    const levelNow=level.valueAsNumber/100;
+    // Reduce loud tracks more, leaving quieter background settings intact.
+    const underHit=Math.min(levelNow*.82,.20);
+    const blend=duckUntil?t*t*(3-2*t):1;
+    const music=underHit+(levelNow-underHit)*blend;
+    player.volume=clamp(loudness*music*(inMenu||garage||paused?1:.72),0,1)
+  }
+  function recover(){
+    const done=performance.now()>=duckUntil+380;
+    if(done)duckUntil=0;
+    mixVolume();
+    recovery=done?0:requestAnimationFrame(recover)
+  }
+  window.addEventListener("apex-impact",e=>{
+    duckUntil=Math.max(duckUntil,performance.now()+e.detail);
+    mixVolume();
+    if(!recovery)recovery=requestAnimationFrame(recover)
+  });
   function sync(){
-    player.volume=clamp(loudness*level.valueAsNumber/100*(inMenu||garage||paused?1:.72),0,1);
+    mixVolume();
     if(!source||!active||muted||document.hidden||!player.volume){player.pause();return}
     if(player.paused&&!player.error)player.play().catch(e=>{
       if(e.name==="NotAllowedError")status.textContent="点击游戏画面开始播放";

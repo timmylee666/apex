@@ -37,7 +37,7 @@ Both models adapted for the game with rescaling, remapped materials, compressed 
 
 ## Imported grid
 
-Sketchfab models via [Objaverse](https://huggingface.co/datasets/allenai/objaverse). Converted, rescaled, simplified and recoloured for this game. Textures replaced by material masks. Rebuild with Python 3, NumPy and curl using `python import-grid.py`.
+Sketchfab models via [Objaverse](https://huggingface.co/datasets/allenai/objaverse). Converted, rescaled, simplified and recoloured for this game. Textures replaced by material masks. Install meshoptimizer@1.3.0 with npm first. Rebuild with Python 3, NumPy and curl using `python import-grid.py`.
 
 - Mazda MX-5 Miata · [Mazda MX-5 Miata](https://sketchfab.com/3d-models/mazda-mx-5-miata-cedbb7ebd018474dad12f63d1bbb2ac3) — LePoint_BAT (https://sketchfab.com/LePointBAT) · CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
 - Toyota AE86 · [Toyota AE86 Sprinter Trueno](https://sketchfab.com/3d-models/toyota-ae86-sprinter-trueno-dbaf30d27ac949f99f1d4744d8cd5e7a) — LePoint_BAT (https://sketchfab.com/LePointBAT) · CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
@@ -124,3 +124,7 @@ Sketchfab models via [Objaverse](https://huggingface.co/datasets/allenai/objaver
 - [Free McLaren P1 GTR](https://sketchfab.com/3d-models/free-mclaren-p1-gtr-d805bec04cf5407fa7c036c20c726d39) by [Desiccated_Lemon](https://sketchfab.com/Desiccated_Lemon).
 
 Both downloaded from [Supercar Vault 3D](https://github.com/Nissmo89/Supercar-Vault-3D/tree/main/models). GLB metadata specifies [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Adaptations include scaling, reorientation, geometry quantization, removal of interior parts, replacement materials and level-of-detail meshes. No endorsement implied.
+
+## Off-road vehicles
+
+[Credits, licences and model links for the 50 off-road vehicles](TRAIL-CREDITS.md). Rebuild with `python -X utf8 import-trail.py` and `node build-trail.cjs` using the grid dependencies.
