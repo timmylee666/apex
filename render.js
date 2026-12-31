@@ -536,7 +536,7 @@ function draw(demo=null){
     else vehicle(keys.s||keys[" "],car,garage||inMenu?null:driftRewards.effect,session.elapsed);
     label("兼容模式 · WebGL 不可用",18,H-4,12);
   }
-  if(demo||film)return;
+  if(demo||film||raceDrone.active)return;
   if(windshield.wet&&!windshield.composited)g.drawImage(windshield.layer,0,0,W,H);
   if(!garage&&!inMenu&&!session.done&&!playback&&!paused)wildTitles.drawTop();
   if(!garage&&!inMenu&&!session.done&&!(playback&&(playback.tv||viewMode===heliView)))hud();

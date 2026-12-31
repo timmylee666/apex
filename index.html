@@ -134,11 +134,11 @@ nav [data-key="shift"]:active{color:#042235;background:#66efff}
 #tracks button{min-width:0}
 #tracks button svg{flex-shrink:0}
 </style>
-<link rel="stylesheet" href="mobile.css?v=apex150satin">
-<link rel="stylesheet" href="drift.css?v=apex150satin">
-<link rel="stylesheet" href="story.css?v=apex150satin">
+<link rel="stylesheet" href="mobile.css?v=skyfleet2">
+<link rel="stylesheet" href="drift.css?v=skyfleet2">
+<link rel="stylesheet" href="story.css?v=skyfleet2">
 <canvas id="world"></canvas><canvas id="view"></canvas>
-<link rel="stylesheet" href="loading.css?v=apex150satin"><script src="loading.js?v=apex150satin"></script>
+<link rel="stylesheet" href="loading.css?v=skyfleet2"><script src="loading.js?v=skyfleet2"></script>
 <div id="fps" hidden></div>
 <dialog id="driftShop" aria-labelledby="driftTitle">
 <button id="closeDrift" aria-label="关闭">×</button>
@@ -179,7 +179,17 @@ nav [data-key="shift"]:active{color:#042235;background:#66efff}
 <button id="retry">再来一局 · R</button><button id="backMenu">主菜单 · M</button>
 </div></div>
 <nav hidden aria-label="驾驶控制"><div class="steering"><button data-key="a" aria-label="左转"><kbd>A</kbd><span>左转</span></button> <button data-key="d" aria-label="右转"><kbd>D</kbd><span>右转</span></button></div><div class="pedals"><button data-key=" "><kbd>Space</kbd>漂移</button> <button data-key="s"><kbd>S</kbd>刹车</button> <button data-key="shift" aria-label="按住氮气加速"><kbd>Shift</kbd>氮气</button> <button data-key="w"><kbd>W</kbd>油门</button></div></nav>
-<div id="controls" hidden><button data-shortcut="Esc" id="escape" aria-label="暂停比赛" aria-haspopup="dialog" aria-controls="pauseMenu">暂停</button><button data-shortcut="C" id="angle">视角</button><button data-shortcut="V" hidden id="wiper" title="切换雨刮器 (V)" aria-pressed="false">雨刮关</button><button data-shortcut="N" class="mute" title="切换静音 (N)">声音开</button></div>
+<div id="controls" hidden><button data-shortcut="Esc" id="escape" aria-label="暂停比赛" aria-haspopup="dialog" aria-controls="pauseMenu">暂停</button><button data-shortcut="C" id="angle">视角</button><button data-shortcut="B" id="droneOpen" hidden>无人机</button><button data-shortcut="V" hidden id="wiper" title="切换雨刮器 (V)" aria-pressed="false">雨刮关</button><button data-shortcut="N" class="mute" title="切换静音 (N)">声音开</button></div>
+<div id="droneUI" hidden aria-label="无人机模式">
+  <div class="flightTop"><div class="flightStatus"><b>无人机</b><span>比赛已暂停</span></div>
+    <button id="droneHome" title="空格键">回到车旁</button><button id="droneExit" title="B / Esc">继续比赛</button>
+  </div>
+  <div id="flightData"></div>
+  <div class="flightHelp">WASD 移动　Q 降低　E 升高　Shift 加速　拖动转向　滚轮变焦　B 退出</div>
+  <div id="flightPad" aria-label="移动摇杆"><i></i></div>
+  <div class="flightHeight"><button data-lift="1">↑ 升高</button><button data-lift="-1">↓ 降低</button></div>
+  <div class="flightTouch">拖动转向 · 双指变焦</div>
+</div>
 <dialog id="musicPanel" aria-labelledby="musicTitle">
 <button id="musicClose" aria-label="关闭">×</button>
 <small>背景音乐　/　01</small><h2 id="musicTitle">江岸追光 <span>128 BPM</span></h2>
@@ -248,8 +258,8 @@ nav [data-key="shift"]:active{color:#042235;background:#66efff}
   <div id="filmProp" hidden></div><div id="filmReadout" hidden></div><div id="filmWave" hidden></div><div id="filmMission" hidden></div><div id="filmFade"></div><div id="filmProgress"></div>
   <button id="filmSkip">跳过</button>
 </div>
-<link rel="stylesheet" href="royale.css?v=apex150satin">
-<link rel="stylesheet" href="royale-pets.css?v=apex150satin">
+<link rel="stylesheet" href="royale.css?v=skyfleet2">
+<link rel="stylesheet" href="royale-pets.css?v=skyfleet2">
 <dialog id="rooms" aria-label="联机房间">
  <div class="roomBanner"><b>APEX　/　局域网联机</b><button id="roomExit">退出</button></div>
  <div id="roomForm">
@@ -284,16 +294,16 @@ nav [data-key="shift"]:active{color:#042235;background:#66efff}
  </div>
  <div id="wildCard" hidden></div>
 </div>
-<script data-boot src="royale-sim.js?v=apex150satin"></script><script data-boot src="airdrop.js?v=apex150satin"></script><script data-boot src="districts.js?v=apex150satin"></script><script data-boot src="royale-scene.js?v=apex150satin"></script>
-<script data-boot src="story.js?v=apex150satin"></script>
-<script data-boot src="three.min.js?v=apex150satin"></script>
-<script data-boot src="sim.js?v=apex150satin"></script>
-<script data-boot src="newyork.js?v=apex150satin"></script>
-<script data-boot src="beijing.js?v=apex150satin"></script>
-<script data-boot src="drift.js?v=apex150satin"></script>
-<script data-boot src="hazards.js?v=apex150satin"></script>
-<script data-boot src="render.js?v=apex150satin"></script>
-<script data-boot src="scenery-data.js?v=apex150satin"></script><script data-boot src="sky-reader.js?v=apex150satin"></script><script data-boot src="terrain.js?v=apex150satin"></script><script data-boot src="reflections.js?v=apex150satin"></script><script data-boot src="cinema.js?v=apex150satin"></script><script data-boot src="alpine.js?v=apex150satin"></script><script data-boot src="italia-data.js?v=apex150satin"></script><script data-boot src="italia.js?v=apex150satin"></script><script data-boot src="sports.js?v=apex150satin"></script><script data-boot src="roadside.js?v=apex150satin"></script><script data-boot src="trackside.js?v=apex150satin"></script><script data-boot src="showroom.js?v=apex150satin"></script><script data-boot src="occlusion-data.js?v=apex150satin"></script><script data-boot src="finish.js?v=apex150satin"></script><script data-boot src="exteriors-data.js?v=apex150satin"></script><script data-boot src="r8-rx7-data.js?v=apex150satin"></script><script data-boot src="amg-data.js?v=apex150satin"></script><script data-boot src="chiron-data.js?v=apex150satin"></script><script data-boot src="chiron.js?v=apex150satin"></script><script data-boot src="r35-data.js?v=apex150satin"></script><script data-boot src="r35.js?v=apex150satin"></script><script data-boot src="exteriors.js?v=apex150satin"></script><script data-boot src="gloves.js?v=apex150satin"></script><script data-boot src="vehicle-rig.js?v=apex150satin"></script><script data-boot src="pudong-night.js?v=apex150satin"></script><script data-boot src="shanghai-map.js?v=apex150satin"></script><script data-boot src="shanghai-assets.js?v=apex150satin"></script><script data-boot src="landmarks-data.js?v=apex150satin"></script><script data-boot src="shanghai.js?v=apex150satin"></script><script data-boot src="world.js?v=apex150satin"></script><script data-boot src="wood-audio.js?v=apex150satin"></script><script data-boot src="airdrop-audio.js?v=apex150satin"></script><script data-boot src="sound.js?v=apex150satin"></script><script data-boot src="windshield.js?v=apex150satin"></script><script data-boot src="main.js?v=apex150satin"></script><script data-boot src="music.js?v=apex150satin"></script><script data-boot src="royale-pets.js?v=apex150satin"></script><script data-boot src="royale-titles.js?v=apex150satin"></script><script data-boot src="rooms.js?v=apex150satin"></script><script data-boot src="workshop.js?v=apex150satin"></script><script data-boot src="royale.js?v=apex150satin"></script>
+<script data-boot src="royale-sim.js?v=skyfleet2"></script><script data-boot src="airdrop.js?v=skyfleet2"></script><script data-boot src="districts.js?v=skyfleet2"></script><script data-boot src="royale-scene.js?v=skyfleet2"></script>
+<script data-boot src="story.js?v=skyfleet2"></script>
+<script data-boot src="three.min.js?v=skyfleet2"></script>
+<script data-boot src="sim.js?v=skyfleet2"></script>
+<script data-boot src="newyork.js?v=skyfleet2"></script>
+<script data-boot src="beijing.js?v=skyfleet2"></script>
+<script data-boot src="drift.js?v=skyfleet2"></script>
+<script data-boot src="hazards.js?v=skyfleet2"></script>
+<script data-boot src="render.js?v=skyfleet2"></script>
+<script data-boot src="scenery-data.js?v=skyfleet2"></script><script data-boot src="sky-reader.js?v=skyfleet2"></script><script data-boot src="terrain.js?v=skyfleet2"></script><script data-boot src="reflections.js?v=skyfleet2"></script><script data-boot src="cinema.js?v=skyfleet2"></script><script data-boot src="alpine.js?v=skyfleet2"></script><script data-boot src="italia-data.js?v=skyfleet2"></script><script data-boot src="italia.js?v=skyfleet2"></script><script data-boot src="sports.js?v=skyfleet2"></script><script data-boot src="roadside.js?v=skyfleet2"></script><script data-boot src="trackside.js?v=skyfleet2"></script><script data-boot src="showroom.js?v=skyfleet2"></script><script data-boot src="occlusion-data.js?v=skyfleet2"></script><script data-boot src="finish.js?v=skyfleet2"></script><script data-boot src="exteriors-data.js?v=skyfleet2"></script><script data-boot src="r8-rx7-data.js?v=skyfleet2"></script><script data-boot src="amg-data.js?v=skyfleet2"></script><script data-boot src="chiron-data.js?v=skyfleet2"></script><script data-boot src="chiron.js?v=skyfleet2"></script><script data-boot src="r35-data.js?v=skyfleet2"></script><script data-boot src="r35.js?v=skyfleet2"></script><script data-boot src="exteriors.js?v=skyfleet2"></script><script data-boot src="gloves.js?v=skyfleet2"></script><script data-boot src="vehicle-rig.js?v=skyfleet2"></script><script data-boot src="pudong-night.js?v=skyfleet2"></script><script data-boot src="shanghai-map.js?v=skyfleet2"></script><script data-boot src="shanghai-assets.js?v=skyfleet2"></script><script data-boot src="landmarks-data.js?v=skyfleet2"></script><script data-boot src="shanghai.js?v=skyfleet2"></script><script data-boot src="world.js?v=skyfleet2"></script><script data-boot src="wood-audio.js?v=skyfleet2"></script><script data-boot src="airdrop-audio.js?v=skyfleet2"></script><script data-boot src="race-cues.js?v=skyfleet2"></script><script data-boot src="sound.js?v=skyfleet2"></script><script data-boot src="windshield.js?v=skyfleet2"></script><script data-boot src="main.js?v=skyfleet2"></script><script data-boot src="music.js?v=skyfleet2"></script><script data-boot src="royale-pets.js?v=skyfleet2"></script><script data-boot src="royale-titles.js?v=skyfleet2"></script><script data-boot src="rooms.js?v=skyfleet2"></script><script data-boot src="workshop.js?v=skyfleet2"></script><script data-boot src="royale.js?v=skyfleet2"></script>
 </html>
 
 

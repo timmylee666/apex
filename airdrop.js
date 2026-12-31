@@ -1,6 +1,7 @@
 "use strict";
 // Coordinates on the map and the flight path use the same world metres as Wilds.
 const AirDrop=(()=>{
+ const edge=Wilds.limit,scale=320/edge;
  const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
  const smooth=t=>{t=clamp(t,0,1);return t*t*(3-2*t)};
  const end=7.2,canopyStart=1.18,canopyDuration=.87;
@@ -32,6 +33,7 @@ const AirDrop=(()=>{
    const o=s.opening;
    if(!o?.selecting)return;
    o.target=choose(s,o.target.x,o.target.z);
+   o.plans=planFlights(s,o);
    o.selecting=false;o.time=0
  }
  function advance(s,dt){
@@ -44,6 +46,57 @@ const AirDrop=(()=>{
    Object.assign(m,o.target,{a:0,v:12,landed:0,impact:.6,lift:0,vy:0,bank:0,pitch:0});
    s.opening=null
  }
+ // Each transport follows a parallel track. Close drops share a visible formation.
+ function planFlights(s,o){
+   const {x,z}=o.target,run=12*end+1.6*end*end;
+   const order=s.cars.slice(1).sort((a,b)=>Wilds.range(a,o.target)-Wilds.range(b,o.target));
+   const plans=[];
+   for(const [i,c] of order.entries()){
+     const distance=Wilds.range(c,o.target),near=i<4&&distance<490;
+     const side=(i%2?1:-1)*(order[0].x>x?-1:1);
+     const dx=near?x+side*(39+14*Math.floor(i/2))-c.x:0;
+     const dz=near?z+54+Math.floor(i/2)*66-c.z:0;
+     const floor=Wilds.height(c.x,c.z),base=near?Wilds.height(x,z):floor;
+     const start=Math.max(floor+162,base+202)+(c.id%5-2)*3;
+     const plan=plans[c.id]={dx,dz,floor,start,run,delay:(c.id%7-3)*.105,clearance:0};
+     // Cross tall rooftops before the last vertical descent. Ease the entire
+     // approach instead of snapping the car upward on entering a building.
+     for(let j=0;j<100;j++){
+       const t=j*6.15/100,{x:px,z:pz}=glidePoint(c,plan,t);
+       const roof=Wilds.building(px,pz,6);
+       if(!roof)continue;
+       const required=Wilds.height(px,pz)+roof.h+9;
+       const normal=start+(floor-start)*fallDistance(t)/202;
+       plan.clearance=Math.max(plan.clearance,(required-normal)/clearanceWeight(t))
+     }
+   }
+   return plans
+ }
+ function fallDistance(t){
+   const left=end-t,speed=(202-32-1.2*2)/4.6;
+   return t<2?8*t*t:t<6?32+(t-2)*speed:202-left*(4+(speed-4)*left/2.4)
+ }
+ function clearanceWeight(t){
+   return 1-smooth((t-5.6)/1.6)
+ }
+ function glidePoint(c,{dx,dz,run},t){
+   const drift=1-smooth((t-1.1)/5.05),u=Math.max(0,1-t/6.15);
+   return {x:c.x+dx*drift,z:c.z+dz*drift-run*u**1.45}
+ }
+ function airborne(c,plan,t){
+   const {dx,dz,floor,start,run,delay}=plan;
+   const {x,z}=glidePoint(c,plan,t);
+   const ground=Wilds.height(x,z);
+   const descent=fallDistance(t);
+   const y=start+(floor-start)*descent/202+plan.clearance*clearanceWeight(t);
+   const yaw=Math.atan2(-dx,run*.63-dz)*smooth(t/2);
+   const a=yaw+Math.atan2(Math.sin(c.a-yaw),Math.cos(c.a-yaw))*smooth((t-4.4)/2.8);
+   const sway=Math.sin(t*2.5+c.id)*smooth((t-1)/.9)*(1-smooth((t-5)/2));
+   return {...c,x,z,a,lift:Math.max(0,y-ground,Math.min(18,(end-t)*6)),
+     bank:.09*sway,pitch:-.12*Math.sin(t*1.65)*smooth(t/.45)*(1-smooth(t/5)),
+     transport:{x:c.x+dx,y:start+plan.clearance+5.4,z:c.z+dz-run+42*t},
+     canopy:smooth((t-canopyStart-delay)/canopyDuration)*(1-smooth((t-6.42)/.7))}
+ }
  function flight(s){
    const o=s.opening,t=o.time,{x,z}=o.target;
    const floor=Wilds.height(x,z),start=floor+202;
@@ -52,44 +105,45 @@ const AirDrop=(()=>{
    const runIn=o.selecting?42*(o.clock%16-8):0;
    const pz=z-forward+runIn,ground=Wilds.height(x,pz);
    // The canopy flares over the last 1.2 seconds to soften touchdown.
-   const speed=(202-32-1.2*2)/4.6;
-   const fall=t<2?8*t*t:t<6?32+(t-2)*speed:202-left*(4+(speed-4)*left/2.4);
+   const fall=fallDistance(t);
    const altitude=Math.max(0,202-fall);
    const blend=smooth((t-3)/4.2);
    const y=o.selecting?start:Math.max(ground+Math.min(altitude,20),start-fall+(ground-floor)*blend);
    const m={...s.me,x,z:pz,a:0,v:12+3.2*left,lift:Math.max(0,y-ground),
      pitch:-.15*Math.sin(t*1.55)*smooth(t/.5)*(1-smooth(t/5)),bank:.045*Math.sin(t*2)*smooth(t)*(1-blend)};
-   return {...s,me:m,cars:[m,...s.cars.slice(1)],flightY:y,planeY:start+5.4,planeZ:z-12*end-1.6*end*end+42*t+runIn}
+   const cars=o.selecting?[m]:s.cars.map(c=>c===s.me?m:airborne(c,o.plans[c.id],t));
+   return {...s,me:m,cars,flightY:y,planeY:start+5.4,planeZ:z-12*end-1.6*end*end+42*t+runIn}
  }
  let panel,map,readout,base;
  function mapLayer(s){
    const c=document.createElement("canvas");c.width=c.height=640;
    const g=c.getContext("2d"),img=g.createImageData(320,320);
    for(let j=0;j<320;j++)for(let i=0;i<320;i++){
-     const x=(i-160)*20,z=(j-160)*20,h=Wilds.height(x,z);
+     const x=(i-160)*2/scale,z=(j-160)*2/scale,h=Wilds.height(x,z);
      const k=clamp((h+35)/170+(Wilds.height(x+10,z+10)-h)*.023,0,1);
      const rgb=Wilds.water(x,z)?[49,141,191]:Wilds.urban(x,z)>.55?[48,91,137]:
        Wilds.freewayDistance(x,z)<138?[116,100,54]:[18+93*k,69+77*k,58+35*k];
      img.data.set([...rgb,255],(j*320+i)*4)
    }
    g.putImageData(img,0,0);g.drawImage(c,0,0,320,320,0,0,640,640);
-   g.translate(320,320);g.scale(.1,.1);
+   g.translate(320,320);g.scale(scale,scale);
    g.fillStyle="#aed9ff85";
    for(const b of Wilds.blocks)g.fillRect(b.x-b.w,b.z-b.d,b.w*2,b.d*2);
    g.lineWidth=15;g.strokeStyle="#c6e6d788";g.beginPath();
-   for(let i=-5;i<=5;i++)for(let cross=0;cross<2;cross++)for(let u=-3200;u<=3200;u+=40){
-     const v=i*560+Wilds.bend(u);g[u===-3200?"moveTo":"lineTo"](cross?u:v,cross?v:u)
+   for(let i=-6;i<=6;i++)for(let cross=0;cross<2;cross++)for(let u=-edge;u<=edge;u+=40){
+     const v=i*560+Wilds.bend(u);g[u===-edge?"moveTo":"lineTo"](cross?u:v,cross?v:u)
    }
    g.stroke();
    Wilds.traceExpress(g);
    g.strokeStyle="#ffc952";g.lineWidth=34;g.stroke();
    for(const b of s.boxes){
-     g.fillStyle=b.level===4?"#ffc154":"#73ffe1";
-     g.beginPath();g.arc(b.x,b.z,b.level===4?43:25,0,Math.PI*2);g.fill()
+     if(b.level===4)continue;
+     g.fillStyle="#73ffe1";
+     g.beginPath();g.arc(b.x,b.z,25,0,Math.PI*2);g.fill()
    }
-   g.beginPath();g.rect(-3200,-3200,6400,6400);g.arc(0,0,3000,0,2*Math.PI);
+   g.beginPath();g.rect(-edge,-edge,2*edge,2*edge);g.arc(s.zone.x,s.zone.z,s.zone.radius,0,2*Math.PI);
    g.fillStyle="#070d20bf";g.fill("evenodd");
-   g.beginPath();g.arc(0,0,3000,0,2*Math.PI);g.strokeStyle="#ff7995";g.lineWidth=12;g.stroke();
+   g.beginPath();g.arc(s.zone.x,s.zone.z,s.zone.radius,0,2*Math.PI);g.strokeStyle="#ff7995";g.lineWidth=12;g.stroke();
    g.fillStyle="#ff7f41";g.fillRect(Wilds.danger.x-32,Wilds.danger.z-185,64,370);
    g.textAlign="center";g.textBaseline="middle";g.font="900 270px sans-serif";
    for(const [id,u,v] of [[2,-1530,-1520],[2,1490,-410],[2,-1030,815],[2,1000,1770],[0,-820,-410],[0,560,595],[0,-750,2060],[1,90,-1140],[1,-1700,90],[1,2230,1150]]){
@@ -101,28 +155,28 @@ const AirDrop=(()=>{
  }
  function paint(s){
    const {x,z}=s.opening.target,g=map.getContext("2d");
-   g.drawImage(base,0,0);g.save();g.translate(320+x/10,320+z/10);
+   g.drawImage(base,0,0);g.save();g.translate(320+x*scale,320+z*scale);
    g.lineWidth=5;g.strokeStyle="#fff";g.shadowColor="#000";g.shadowBlur=8;
    g.beginPath();g.arc(0,0,17,0,2*Math.PI);g.stroke();
    for(let i=0;i<4;i++){g.rotate(Math.PI/2);g.fillStyle="#fff";g.fillRect(-2,11,4,17)}
    g.fillStyle="#ff652d";g.beginPath();g.arc(0,0,7,0,2*Math.PI);g.fill();g.restore();
 
-   const distance=Math.round(Math.min(...s.boxes.map(b=>Wilds.range(b,{x,z}))));
+   const distance=Math.round(Math.min(...s.boxes.filter(b=>b.level!==4).map(b=>Wilds.range(b,{x,z}))));
    const type=Wilds.runway(x,z)?"跳台":Wilds.express(x,z)?"主线":Wilds.street(x,z)?"街道":Wilds.road(x,z)<10?"公路":Wilds.height(x,z)>35?"山脊":"";
-   readout.textContent=Wilds.district(x,z).name+(type?" · "+type:"")+"　·　最近车包 "+distance+" m"
+   readout.textContent=Wilds.district(x,z).name+(type?" · "+type:"")+(Number.isFinite(distance)?"　·　最近车包 "+distance+" m":"")
  }
  function show(s,quit){
    begin(s);
    if(!panel){
      panel=document.createElement("div");panel.id="dropPlan";
-     panel.innerHTML='<div><small>APEX　 /　 AIR DROP</small><h2>选择降落点</h2><p>点击或拖动地图选点</p><strong></strong><p><i>●</i> 车包　<b>●</b> 4 级车包　<em>▰</em> 跳台</p><button id="deployCar">确认空投　›</button><button id="cancelDrop">返回主菜单</button></div><canvas width="640" height="640" aria-label="空投选点地图"></canvas>';
+     panel.innerHTML='<div><small>APEX　 /　 AIR DROP</small><h2>选择降落点</h2><p>点击或拖动地图选点</p><strong></strong><p><i>●</i> 车包　<em>▰</em> 跳台</p><button id="deployCar">确认空投　›</button><button id="cancelDrop">返回主菜单</button></div><canvas width="640" height="640" aria-label="空投选点地图"></canvas>';
      document.querySelector("#wild").append(panel);
      map=panel.querySelector("canvas");readout=panel.querySelector("strong")
    }
    panel.hidden=false;base=mapLayer(s);paint(s);
    function select(e){
      const r=map.getBoundingClientRect();
-     s.opening.target=choose(s,6400*((e.clientX-r.left)/r.width-.5),6400*((e.clientY-r.top)/r.height-.5));
+     s.opening.target=choose(s,2*edge*((e.clientX-r.left)/r.width-.5),2*edge*((e.clientY-r.top)/r.height-.5));
      paint(s)
    }
    map.onpointerdown=e=>{map.setPointerCapture(e.pointerId);select(e)};
@@ -198,10 +252,67 @@ function createAirRig(T,scene,camera){
    const line=cable(plane,navy),p=line.geometry.attributes.position;
    p.setXYZ(0,x,-2.5,2*z);p.setXYZ(1,x*.84,-5,1.64*z);slings.push(line)
  }
+ // One shared striped shell and one set of suspension lines per visible rival.
+ const rivals=[],palette=[0x18bfdb,0xffbc18,0xe85383,0x40d89e];
+ const cloth=new T.SphereGeometry(6,32,10,0,2*Math.PI,0,1.41).toNonIndexed();
+ cloth.scale(1,.52,1);
+ const colors=[],uv=cloth.attributes.uv;
+ for(let j=0;j<uv.count;j+=3){
+   const u=(uv.getX(j)+uv.getX(j+1)+uv.getX(j+2))/3;
+   const k=Math.floor(u*12)%2;
+   colors.push(k,k,k,k,k,k,k,k,k)
+ }
+ cloth.setAttribute("color",new T.Float32BufferAttribute(colors,3));
+ const cords=[];
+ for(let i=0;i<12;i++){
+   const a=i*Math.PI/6,x=Math.cos(a),z=Math.sin(a);
+   cords.push(5.92*x,.5,5.92*z,Math.sign(x)*.84,-7.28,Math.sign(z)*1.48)
+ }
+ const lines=new T.BufferGeometry();
+ lines.setAttribute("position",new T.Float32BufferAttribute(cords,3));
+ const rope=new T.LineBasicMaterial({color:navy});
+ function rivalRig(index){
+   if(rivals[index])return rivals[index];
+   const transport=plane.clone(),sail=new T.Group();
+   const fabric=new T.MeshPhongMaterial({vertexColors:true,side:T.DoubleSide});
+   const geo=cloth.clone(),tint=new T.Color(palette[index%4]),light=new T.Color(white);
+   for(let i=0;i<geo.attributes.color.count;i++){
+     const rgb=geo.attributes.color.getX(i)?light:tint;
+     geo.attributes.color.setXYZ(i,rgb.r,rgb.g,rgb.b)
+   }
+   const shell=new T.Mesh(geo,fabric);
+   sail.add(shell,new T.LineSegments(lines,rope));
+   scene.add(transport,sail);
+   const props=rotors.map(r=>transport.children[plane.children.indexOf(r)]);
+   const straps=slings.map(r=>transport.children[plane.children.indexOf(r)]);
+   return rivals[index]={transport,sail,props,straps}
+ }
+ function dropRivals(s,o){
+   for(const r of rivals)r.transport.visible=r.sail.visible=false;
+   if(!o||o.selecting)return;
+   let index=0;
+   for(const c of s.cars){
+     if(c===s.me||!c.transport||Wilds.range(s.me,c)>=440)continue;
+     const {transport,sail,props,straps}=rivalRig(index++);
+     transport.visible=o.time<3;
+     if(transport.visible){
+       transport.position.copy(c.transport);
+       for(const p of props)p.rotation.z=o.clock*24;
+       for(const p of straps)p.visible=o.time<.05
+     }
+     const open=c.canopy;
+     sail.visible=open>.002;
+     if(sail.visible){
+       sail.position.set(c.x,Wilds.height(c.x,c.z)+c.lift+1.6+6.4*open,c.z);
+       sail.scale.setScalar(open);sail.rotation.set(0,c.a,-c.bank*.55,"YXZ")
+     }
+   }
+ }
  const ease=AirDrop.smooth;
  return s=>{
    const o=s.opening;
    plane.visible=chute.visible=false;
+   dropRivals(s,o);
    if(!o)return;
    const m=s.me,t=o.time,alt=s.flightY;
    plane.visible=t<3;plane.position.set(m.x,s.planeY,s.planeZ);
@@ -226,9 +337,9 @@ function createAirRig(T,scene,camera){
      camera.fov=portrait?74:57
    }else{
      const enter=ease(t/2.15),exit=ease((t-5.45)/1.75),glide=enter*(1-exit);
-     const d=(portrait?35:25)*(1-enter)+(portrait?18:13)*glide+(portrait?9.75:7.55)*exit;
-     camera.position.set(m.x+(1-enter)*16+glide*3,alt+10*(1-enter)+glide*10+exit*2.65,m.z-d);
-     camera.lookAt(m.x,alt+4*(1-enter)+glide*2+exit*.81,m.z+3*glide+5*exit);
+     const d=(portrait?35:25)*(1-enter)+(portrait?22:17)*glide+(portrait?9.75:7.55)*exit;
+     camera.position.set(m.x+(1-enter)*16+glide*3,alt+10*(1-enter)+glide*8+exit*2.65,m.z-d);
+     camera.lookAt(m.x,alt+4*(1-enter)+glide*3+exit*.81,m.z+3*glide+5*exit);
      camera.fov=(portrait?73:60)+glide*9
    }
  }

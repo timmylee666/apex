@@ -346,6 +346,7 @@ function createSound(ctx){
     const t=time(),zone=garage?-1:route,reset=previousModel!==selected||previousCar!==car||previousZone!==zone;
     const racing=!garage&&!inMenu,preview=t-previewStart;
     const finished=racing&&session.done;
+    set(outcomeBus.gain,document.hidden||muted?0:loudness*.76,.012);
     const live=!document.hidden&&(!racing||!paused||finished)&&!muted;
     set(volume.gain,live?loudness*.76:0,.025);
     if(!live){
@@ -417,36 +418,44 @@ function createSound(ctx){
     previousModel=selected;previousCar=car;previousZone=zone;previousHit=car.hit;
   }
   // Local Sound clips share the race mixer, limiter and user volume.
-  let gridClips;
+  // The results screen pauses and fades the whole driving mixer.
+  const outcomeBus=gain(ctx.destination);
+  let outcomeSource,gridClips;
+  function stopOutcome(){
+    if(outcomeSource)outcomeSource.stop();
+    outcomeSource=null
+  }
+  function outcomeCue(name){
+    stopOutcome();
+    if(muted||document.hidden||!loudness)return;
+    loadGrid();if(!gridClips?.[name])return;
+    set(outcomeBus.gain,loudness*.76,.012);
+    const src=node("BufferSource",outcomeBus,{buffer:gridClips[name]});
+    outcomeSource=src;
+    src.onended=()=>{if(outcomeSource===src)outcomeSource=null;src.disconnect()};
+    src.start()
+  }
   const activeGrid=new Set();
   function loadGrid(){
-    if(gridClips||typeof fetch!=="function")return;
-    gridClips={};
-    for(const name of ["cue","rush"]){
-      fetch("wild-start-"+name+".wav").then(r=>{
-        if(!r.ok)throw Error(r.status);
-        return r.arrayBuffer()
-      }).then(bytes=>ctx.decodeAudioData(bytes)).then(buffer=>gridClips[name]=buffer)
-        .catch(e=>console.warn("Start sound unavailable",name,e))
-    }
+    if(gridClips||typeof wildCueAudio==="undefined")return;
+    gridClips=Object.fromEntries(Object.entries(wildCueAudio).map(([name,pcm])=>[name,decodePCM(pcm,24000)]))
   }
   function stopGrid(){
     for(const src of activeGrid)src.stop();
     activeGrid.clear()
   }
   function gridCue(beat,final){
-    if(muted||document.hidden||!gridClips)return;
-    function play(name,rate,level){
-      const buffer=gridClips[name];if(!buffer)return;
-      const src=ctx.createBufferSource(),out=gain(mix,level);
-      src.buffer=buffer;src.playbackRate.value=rate;src.connect(out);
-      activeGrid.add(src);
-      src.onended=()=>{activeGrid.delete(src);src.disconnect();out.disconnect()};
-      src.start()
-    }
-    if(beat===0)play("rush",final?.74:1.04,.92);
-    else if(beat===4){play("cue",1.27,.56);play("rush",1.26,.9)}
-    else play("cue",.88,.42)
+    if(muted||document.hidden||paused||!loudness)return;
+    loadGrid();if(!gridClips)return;
+    const name=beat===0?"swap":beat===1?(final?"final":"duel"):beat===4?(final?"release":"lock"):(final?"pulse":"tick");
+    if(beat===1)stopGrid();
+    const out=gain(mix,[.92,.87,.37,.45,.94][beat]);
+    const src=ctx.createBufferSource();
+    src.buffer=gridClips[name];src.connect(out);
+    src.playbackRate.value=beat===3?1.11:beat===0?1.04:1;
+    activeGrid.add(src);
+    src.onended=()=>{activeGrid.delete(src);src.disconnect();out.disconnect()};
+    src.start()
   }
   function filmCue(cue,ending){
     if(muted||document.hidden)return;
@@ -474,5 +483,5 @@ function createSound(ctx){
       case "final":chime(bus,[220,329.63,440,554.37],.082,.26);break;
     }
   }
-  return {update,flightSound,touchdown,stopAir,woodBreak,filmCue,gridCue,loadGrid,stopGrid,preview(){previewStart=time()},silence(){stopAir();stopGrid();set(volume.gain,0,.012)}};
+  return {update,flightSound,touchdown,stopAir,woodBreak,filmCue,gridCue,outcomeCue,stopOutcome,loadGrid,stopGrid,preview(){previewStart=time()},silence(){stopAir();stopGrid();stopOutcome();set(volume.gain,0,.012)}};
 }

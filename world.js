@@ -658,6 +658,8 @@ function makeWorld(){
       sun.color.lerp(hazeColor,.53*cloud);
       sun.intensity=[3.58,4.2,.85,3.1,3.95,3.72][route]*(1-.61*cloud);
     }
+    const flying=raceDrone.active;
+    if(flying)viewMode=0;
     const show=inMenu||garage;
     const inside=!show&&viewMode===cockpitView;
     const aerial=!show&&viewMode===heliView;
@@ -724,6 +726,8 @@ function makeWorld(){
       viewMode>=2?track.at(car.s).h+car.angle+car.slip:follow;
     if(film){
       filmCamera(camera,root.position,car);
+    }else if(flying){
+      raceDrone.pose(camera,root.position,track.at(car.s).h+car.angle);
     }else if(inside){
       current.driverEye.getWorldPosition(camera.position);
       current.driverEye.getWorldQuaternion(camera.quaternion);

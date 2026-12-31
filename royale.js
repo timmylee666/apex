@@ -11,10 +11,10 @@ const royale=(()=>{
  }
  function quit(){
    AirDrop.hide();
-   sound?.stopAir();sound?.stopGrid?.();lastStart=null;game=null;manual=false;clear();root.hidden=true;document.body.classList.remove("inWild");g.clearRect(0,0,W,H);home();invalidateFrame()
+   sound?.stopAir();sound?.stopGrid?.();sound?.stopOutcome?.();lastStart=null;game=null;manual=false;clear();root.hidden=true;document.body.classList.remove("inWild");g.clearRect(0,0,W,H);home();invalidateFrame()
  }
  function begin(roam=false){
-   sound?.stopAir();sound?.stopGrid?.();lastStart=null;clear();manual=false;lastPanel="";accum=0;game=Wilds.match(Math.random,roam);
+   sound?.stopAir();sound?.stopGrid?.();sound?.stopOutcome?.();lastStart=null;clear();manual=false;lastPanel="";accum=0;game=Wilds.match(Math.random,roam);
    root.classList.toggle("roam",roam);
    $("#wildPause").textContent=roam?"暂停试跑":"暂停";
    $("#wildView").textContent=roam?views[viewMode].name:"视角";
@@ -66,6 +66,7 @@ const royale=(()=>{
    const stop=["over","pause"].includes(mode);paused=stop;
    nav.hidden=hud.hidden=stop||!!s.opening;card.hidden=!stop;
    if(!stop){card.replaceChildren();return}
+   if(manual)sound?.stopOutcome?.();
    sound?.stopGrid?.();clear();card.replaceChildren();
    function line(tag,str){const el=document.createElement(tag);el.textContent=str;card.append(el);return el}
    function button(text,fn){const b=line("button",text);b.onclick=fn;return b}
@@ -86,11 +87,11 @@ const royale=(()=>{
      if(!s.defeat)for(const b of s.finishers)line("div",b.rank+"　"+(b===me?"你　·　":"")+rankedCar(b.model)).classList.toggle("self",b===me);
    }else{
      line("h2","已暂停");
-     line("p","赛车在公路和高速上更快，越野车在土路、山谷上坡和泥地更有优势。\nWASD 驾驶 · Shift 氮气 · 空格漂移 · C 视角\n靠近对手 170 米按 E 单挑，靠近空投 26 米按 F 换车。车包开局最高 4 级，30、60、90 秒后上限分别为 6、8、10 级。单挑和决赛中无法拾取。胜利后按 1 换对手的车，按 2 换高一级的车，满级换另一辆 10 级车。按 3 放弃换车。8 秒后自动选择第 2 项。\n连续出圈 5 秒淘汰，回圈重置计时。单挑和决赛均从当前位置继续驾驶，3 秒后公布终点。安全区缩至 1100 米时进入决赛，毒圈消失，终点在原圈外，最先冲线获胜。");
+     line("p","赛车在公路和高速上更快，越野车在土路、山谷上坡和泥地更有优势。\nWASD 驾驶 · Shift 氮气 · 空格漂移 · C 视角\n靠近对手 170 米按 E 单挑，靠近空投 26 米按 F 换车。车包开局最高 4 级，30、60、90 秒后上限分别为 6、8、10 级。单挑和决赛中无法拾取。胜利后按 1 换对手的车，按 2 换高一级的车，满级换另一辆 10 级车。按 3 放弃换车。8 秒后自动选择第 2 项。\n连续出圈 5 秒淘汰，回圈重置计时。单挑和决赛均从当前位置继续驾驶，3 秒后公布终点。安全区缩至 "+s.zone.final+" 米时进入决赛，毒圈消失，终点在原圈外，最先冲线获胜。");
      button("继续比赛",pauseGame);
      const graphics=button("画质  ·  "+qualityNames[quality],()=>{cycleQuality();graphics.textContent="画质  ·  "+qualityNames[quality]});
      const tactics=document.createElement("details");
-     tactics.innerHTML="<summary>对手战术</summary><p>猎手更喜欢挑战低级车，截击手会提前切入行驶路线。搜集者优先争抢高等级车包，领航员偏好公路，冲刺手会为最后一段保留氮气。</p>";
+     tactics.innerHTML="<summary>对手战术</summary><p>山谷里的越野车敢挑战高出自己最多 3 级的赛车，城市和高速附近则是赛车敢越级挑战越野车。地形交界处，这种偏好会减弱。</p><p>猎手更喜欢挑战低级车，截击手会提前切入行驶路线。搜集者优先争抢高等级车包，领航员偏好公路，冲刺手会为最后一段保留氮气。</p><p>开局空投时，越野车优先落在山谷，赛车优先落在城市街道和高速沿线。对手在山谷里优先抢越野车，在城市和高速附近优先抢赛车。车型不合适时，也会就近换同级车。单挑获胜后，对手会根据冲线地点的地形和两辆车的等级，决定换走败者的车还是升级。选路时，越野车偏好山谷和土路，赛车优先走高速和公路。换车后会重新规划。</p><p>守圈手会从安全区内侧拦截回圈车辆。机会派会追击陷在泥地、乱石或水里的慢车。单挑和决赛中，遇到前方慢车时，对手会寻找空隙变线超车。</p>";
      card.append(tactics);
      const details=document.createElement("details");details.innerHTML="<summary>车辆等级表 · "+royaleModels.length+" 辆</summary>";for(let l=1;l<=10;l++)details.innerHTML+="<div>Lv."+l+"　"+royaleModels.filter((_,i)=>Wilds.tiers[i]===l).map(v=>(v.offroad?"[越野] ":"")+v.name).join(" / ")+"</div>";card.append(details)
    }
@@ -152,7 +153,7 @@ const royale=(()=>{
    const c=document.createElement("canvas");c.width=c.height=320;
    const ctx=c.getContext("2d");
    for(let j=0;j<320;j++)for(let i=0;i<320;i++){
-     ctx.fillStyle=Wilds.district(i*20-3190,j*20-3190).color+"38";
+     ctx.fillStyle=Wilds.district((i-159.5)*Wilds.limit/160,(j-159.5)*Wilds.limit/160).color+"38";
      ctx.fillRect(i,j,1,1)
    }
    return districtMap=c
@@ -164,7 +165,7 @@ const royale=(()=>{
    function dot(b,color,size){g.beginPath();g.arc(b.x,b.z,size/scale,0,Math.PI*2);g.fillStyle=color;g.fill()}
    if(s.track)s.track.radar(g,scale);else{
    if(!s.roam){
-     g.drawImage(districtLayer(),-3200,-3200,6400,6400);
+     g.drawImage(districtLayer(),-Wilds.limit,-Wilds.limit,2*Wilds.limit,2*Wilds.limit);
      g.fillStyle="#accded9c";
      for(const b of Wilds.blocks)
        if(Math.abs(b.x-m.x)<r/scale+32&&Math.abs(b.z-m.z)<r/scale+32)
@@ -180,9 +181,9 @@ const royale=(()=>{
      g.closePath();g.fillStyle="#299bc3";g.fill();g.strokeStyle="#85e6f7";g.lineWidth=.8/scale;g.stroke()
    }
    g.strokeStyle="#73959a";g.lineWidth=2/scale;g.beginPath();
-   for(let i=-6;i<=6;i++)for(let j=0;j<2;j++)for(let a=-3400;a<=3400;a+=40){
+   for(let i=-6;i<=6;i++)for(let j=0;j<2;j++)for(let a=-Wilds.limit;a<=Wilds.limit;a+=40){
      if(s.roam&&(Math.abs(i)>5||a< -3200||a>3200))continue;
-     const b=s.roam?Wilds.avenue(a,i,j):560*i+Wilds.bend(a);g[a===(s.roam?-3200:-3400)?"moveTo":"lineTo"](j?a:b,j?b:a)
+     const b=s.roam?Wilds.avenue(a,i,j):560*i+Wilds.bend(a);g[a===(s.roam?-3200:-Wilds.limit)?"moveTo":"lineTo"](j?a:b,j?b:a)
    }g.stroke();
    if(!s.roam){
      Wilds.traceExpress(g);
@@ -209,7 +210,7 @@ const royale=(()=>{
    }
    if(goal){
      g.strokeStyle="#ffda5d";g.lineWidth=1.8/scale;g.beginPath();g.moveTo(m.x,m.z);g.lineTo(goal.x,goal.z);g.stroke();dot(goal,"#ffcf33",5)
-   }else if(!m.duel&&!s.goal)for(const b of s.boxes)if(!b.used&&range(b,m)<820)dot(b,"#45ffda",2.6);
+   }else if(!m.duel&&!s.goal)for(const b of s.boxes)if(!b.used&&b.level!==4&&range(b,m)<820)dot(b,"#45ffda",2.6);
    for(const c of s.cars)if(c!==m&&c.alive&&!c.rank&&(!m.duel||c.duel===m.duel))dot(c,c.duel&&c.duel!==m.duel?"#889aab":"#ff7948",3.4);
    g.restore();
    if(!s.roam&&!s.track){
@@ -223,12 +224,16 @@ const royale=(()=>{
  const reducedTitles=matchMedia("(prefers-reduced-motion: reduce)");
  function bannerY(){return H*(W<560&&H>W?.26:.195)}
  let lastStart,lastBeat;
+ function launchAudio(s,goal){
+   const cue=s.launch;
+   if(!cue)return;
+   const beat=goal?4:4-Math.ceil(cue.go-s.time-1e-8);
+   if(lastStart===cue&&lastBeat===beat)return;
+   lastStart=cue;lastBeat=beat;
+   sound?.gridCue?.(beat,!!s.goal)
+ }
  function revealBanner(s){
    const cue=s.launch,seconds=Math.ceil(cue.go-s.time-1e-8);
-   if(lastStart!==cue||lastBeat!==seconds){
-     lastStart=cue;lastBeat=seconds;
-     sound?.gridCue?.(4-seconds,!!s.goal)
-   }
    const final=!!s.goal,age=s.time-cue.at;
    const accent=final?"#ffca32":"#bb60ff",light=final?"#fff09b":"#efceff";
    const size=Math.min(108,W*.20,H*.135);
@@ -367,6 +372,7 @@ const royale=(()=>{
      label(other?rankedCar(other.model)+"  ·  "+(diff>=0?"领先 ":"落后 ")+Math.abs(diff)+" m":"已冲线 "+s.finishers.length+" / "+s.alive,W/2,top+51,13);
 
    }
+   if(racing)launchAudio(s,goal);
    if(staging)revealBanner(s);
    if(s.change&&s.time-s.change.at<1.6&&!box&&!racing&&!s.reward&&gap>=270)changeTitle(s.change,s.time-s.change.at,compact);
    else if(s.titleState?.until>s.time&&!box&&!racing&&!s.reward&&gap>=270)label(s.titleState.note,W/2,W<560?H*.25:56,compact?13:16,"#ffdb82");
@@ -403,7 +409,7 @@ const royale=(()=>{
      sound?.touchdown(game.me.impact)
    }
    if(!paused){
-     const lastLanding=game.me.landed;
+     const lastLanding=game.me.landed,previousWins=game.wins,previousRank=game.me.rank;
      const tick=game.track?dt:1/60;
      accum+=delta;while(accum>=tick){game.step(tick,keys);accum-=tick}
 
@@ -421,7 +427,14 @@ const royale=(()=>{
        car.boostFx=c.lift?0:keys.shift&&c.boost>0?1:0
      }
      session.elapsed=game.time;
-     panels()
+     panels();
+     if(!game.roam&&!previousRank){
+       const result=c.rank===1?"champion":game.defeat?"loss":game.wins>previousWins?"win":null;
+       if(result){
+         sound?.stopGrid?.();
+         sound?.outcomeCue?.(result)
+       }
+     }
    }
    if(sound){try{sound.loadGrid?.();sound.update()}catch(err){console.warn(err);sound.silence();sound=null}}
    world({wild:game});draw();if(game.roam)raceLoading.ready('roam')

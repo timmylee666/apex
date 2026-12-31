@@ -191,6 +191,117 @@ for(const [i,r] of routes.entries()){
   $("#tracks").append(button);
 }
 const campaign=createCampaign();
+// Free camera for local races. Pausing the simulation preserves the lap,
+ // opponent positions and replay tape while the camera uses real frame time.
+function createRaceDrone(){
+  const ui=$("#droneUI"),pad=$("#flightPad"),stick=pad.firstElementChild;
+  const held=new Set(),vertical=new Map(),points=new Map();
+  let active=false,origin=null,padId=null,panX=0,panY=0,pinch=0;
+  let x,y,z,yaw,pitch,fov,vx,vy,vz;
+  function available(){
+    return !!world&&!session.online&&!session.done&&!inMenu&&!garage&&!film&&!playback&&
+      !driftRewards.demo&&$("#storyGoal").hidden&&!royale.active;
+  }
+  function clear(){
+    held.clear();vertical.clear();points.clear();padId=null;pinch=panX=panY=0;
+    stick.style.transform="";
+  }
+  function reset(){
+    clear();origin=null;vx=vy=vz=0;fov=53;
+  }
+  function enter(){
+    if(!available()||paused||raceLoading.mode)return;
+    active=true;reset();ui.hidden=false;
+    pause(true);
+  }
+  function leave(){
+    if(!active)return;
+    active=false;clear();ui.hidden=true;pause(false);
+  }
+  function key(k,down){
+    if(down&&(k==="b"||k==="escape"||k==="p")){leave();return}
+    if(down&&k===" "){reset();return}
+    if(down&&k==="n"){toggleMute();return}
+    if(down)held.add(k);else held.delete(k);
+  }
+  function update(dt){
+    if(!origin)return;
+    const axis=(a,b)=>Number(held.has(a))-Number(held.has(b));
+    const right=axis("d","a")+panX,forward=axis("w","s")-panY;
+    let climb=axis("e","q");
+    for(const v of vertical.values())climb+=v;
+    const rate=(held.has("shift")?55:16)/Math.max(1,Math.hypot(right,forward));
+    const ease=1-Math.exp(-11*dt),sin=Math.sin(yaw),cos=Math.cos(yaw);
+    vx+=((forward*sin+right*cos)*rate-vx)*ease;
+    vz+=((right*sin-forward*cos)*rate-vz)*ease;
+    vy+=(clamp(climb,-1,1)*(held.has("shift")?30:10)-vy)*ease;
+    x+=vx*dt;z+=vz*dt;y=clamp(y+vy*dt,1.1,160);
+    const dist=Math.hypot(x,z);
+    if(dist>480){x*=480/dist;z*=480/dist}
+    $("#flightData").textContent="高度 "+y.toFixed(1)+" m　距离 "+Math.round(Math.hypot(x,y,z))+" m";
+  }
+  function pose(camera,carPos,heading){
+    if(!origin){
+      origin=carPos.clone();yaw=heading;
+      const back=W<H?19:13;
+      x=-Math.sin(yaw)*back;z=Math.cos(yaw)*back;y=8;
+      pitch=-Math.atan2(y-.8,back);
+    }
+    const cos=Math.cos(pitch);
+    camera.position.set(origin.x+x,origin.y+y,origin.z+z);
+    camera.lookAt(camera.position.x+Math.sin(yaw)*cos,camera.position.y+Math.sin(pitch),
+      camera.position.z-Math.cos(yaw)*cos);
+    camera.fov=fov;
+  }
+  function spread(){
+    const [a,b]=points.values();
+    return Math.hypot(a.x-b.x,a.y-b.y);
+  }
+  function pan(e){
+    const box=pad.getBoundingClientRect();
+    const dx=e.clientX-box.left-box.width/2,dy=e.clientY-box.top-box.height/2;
+    const limit=box.width*.31,scale=Math.max(limit,Math.hypot(dx,dy));
+    panX=dx/scale;panY=dy/scale;
+    stick.style.transform="translate("+panX*limit+"px,"+panY*limit+"px)";
+  }
+  ui.onpointerdown=e=>{
+    if(e.button!==0||e.target.closest("#droneExit,#droneHome"))return;
+    e.preventDefault();ui.setPointerCapture(e.pointerId);
+    if(pad.contains(e.target)){
+      if(padId===null){padId=e.pointerId;pan(e)}
+    }else if(e.target.closest("[data-lift]")){
+      vertical.set(e.pointerId,Number(e.target.closest("[data-lift]").dataset.lift));
+    }else{
+      points.set(e.pointerId,{x:e.clientX,y:e.clientY});
+      if(points.size===2)pinch=spread();
+    }
+  };
+  ui.onpointermove=e=>{
+    if(padId===e.pointerId){pan(e);return}
+    const p=points.get(e.pointerId);
+    if(!p)return;
+    const dx=e.clientX-p.x,dy=e.clientY-p.y;
+    p.x=e.clientX;p.y=e.clientY;
+    if(points.size===2){
+      const d=spread();
+      if(pinch>0&&d>0)fov=clamp(fov*pinch/d,20,85);
+      pinch=d;
+    }else{
+      const speed=fov*.035/Math.max(300,Math.min(W,H));
+      yaw+=dx*speed;pitch=clamp(pitch-dy*speed,-1.567,1.42);
+    }
+  };
+  ui.onlostpointercapture=e=>{
+    vertical.delete(e.pointerId);points.delete(e.pointerId);
+    if(padId===e.pointerId){padId=null;panX=panY=0;stick.style.transform=""}
+  };
+  ui.addEventListener("wheel",e=>{
+    e.preventDefault();fov=clamp(fov*Math.exp(e.deltaY*.001),20,85);
+  },{passive:false});
+  $("#droneOpen").onclick=enter;$("#droneHome").onclick=reset;$("#droneExit").onclick=leave;
+  return {get active(){return active},available,enter,leave,key,update,pose,clear};
+}
+const raceDrone=createRaceDrone();
 function refresh(){
   $("#brand").textContent=tune.brand.toUpperCase();
   $("#model").textContent=tune.name;$("#style").textContent=tune.style;
@@ -211,6 +322,7 @@ function refresh(){
   else $("#hint").textContent=routes[route].tag+"　 /　 "+(solo?"单人挑战":difficulty===3?"4 车竞速 · 对手满改":"4 车竞速")+"　 /　 "+eventHint;
   [...$("#climate").children].forEach((b,i)=>b.setAttribute("aria-pressed",String(i===weather.mode)));
   $("#forecast").textContent=climates[weather.mode].hint;
+  $("#droneOpen").hidden=!raceDrone.available();
   $("#angle").textContent=views[viewMode].name;
   $("#lapHeli").hidden=!world;
   $("#lapHeli").textContent=viewMode===heliView?"退出航拍":"航拍";
@@ -222,12 +334,13 @@ function refresh(){
   $("#lapBar").hidden=!playback;
   if(playback)replayUI();
   $("#results").hidden=!!film||!session.done;
-  const showPause=!playback&&paused&&!inMenu&&!garage&&!session.done;
+  const showPause=!raceDrone.active&&!playback&&paused&&!inMenu&&!garage&&!session.done;
   if(showPause&&!overlay.open)overlay.showModal();
   if(!showPause&&overlay.open)overlay.close();
 }
 function pause(value){
   if(typeof royale!=="undefined"&&royale.active){if(value)royale.pause();return}
+  if(raceDrone.active)raceDrone.clear();
   paused=value;keys={};
   for(const b of drivingButtons.values())b.classList.remove("held");
   pressedKeys.clear();
@@ -393,6 +506,7 @@ $("#angle").onclick=cameraChange;
 function input(k,v){
   if(v&&raceLoading.mode)return;
   if(typeof royale!=="undefined"&&royale.active){royale.key(k,v);return}
+  if(v&&k==="b"){raceDrone.enter();return}
   if(v&&k==="h"&&!inMenu&&!garage&&!session.done&&(!paused||playback)){toggleHeli();return}
   if(playback){
     if(v&&k==="t")toggleBroadcast();
@@ -435,6 +549,9 @@ for(const event of ["keydown","keyup"])addEventListener(event,e=>{
   if(inMenu&&e.target.tagName==="SELECT"&&["ArrowUp","ArrowDown","ArrowLeft","ArrowRight"," "].includes(e.key))return;
   if(event==="keydown"&&(e.ctrlKey||e.metaKey||e.altKey))return;
   const k=e.key.toLowerCase();
+  if(raceDrone.active){
+    e.preventDefault();if(!e.repeat)raceDrone.key(arrows[k]||k,event==="keydown");return;
+  }
   if(overlay.open&&(k==="enter"||k===" "))return;
   // Prevent the opening Escape from also cancelling the native dialog.
   if(k==="escape")e.preventDefault();
@@ -511,6 +628,7 @@ function frame(now){
   if(["wild","roam"].includes(raceLoading.mode)&&!royale.active){requestAnimationFrame(frame);return}
   if(raceLoading.mode==="race")raceLoading.progress(68,"正在绘制赛道");
   if(typeof royale!=="undefined"&&royale.active){left=0;royale.frame(delta);frames++;requestAnimationFrame(frame);return}
+  if(raceDrone.active)raceDrone.update(delta);
   if(session.online)roomsUI.update();
   if(film){left=0;updateFilm(delta)}else left+=delta;
   while(left>=dt){
@@ -534,7 +652,7 @@ function frame(now){
   if(playback&&!paused)replayUI();
   // Keep audio and controls alive while a still frame remains on screen.
   const demo=driftRewards.demo;
-  const still=demo?demo.paused:paused&&(garage?!orbit.auto:!inMenu);
+  const still=raceDrone.active?false:demo?demo.paused:paused&&(garage?!orbit.auto:!inMenu);
   const key=still?[garage,quality,devicePixelRatio,viewMode,selected,tune.paint,garageLights,
     orbit.angle,orbit.height,orbit.zoom,orbit.dx,orbit.dy,orbit.full].join("/"):"";
   if(!still||frameDirty||windshield.dirty||key!==lastStill){

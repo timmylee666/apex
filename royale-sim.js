@@ -1,7 +1,7 @@
 "use strict";
 // World coordinates in metres. Both the rendered surface and traction sample this field.
 const Wilds=(()=>{
- const {sin,cos,abs,hypot,atan2,PI}=Math,limit=3200,cap=(n,l,h)=>Math.min(h,Math.max(l,n));
+ const {sin,cos,abs,hypot,atan2,PI}=Math,roamLimit=3200,limit=3840,cap=(n,l,h)=>Math.min(h,Math.max(l,n));
  const range=(a,b)=>hypot(a.x-b.x,a.z-b.z);
  const direction=(a,b)=>atan2(b.x-a.x,b.z-a.z);
  const bend=x=>78*sin(x/310)+32*sin(x/167);
@@ -17,8 +17,9 @@ const Wilds=(()=>{
  }
  const streetHalfWidth=8;
  const express=(x,z)=>freewayDistance(x,z)<streetHalfWidth;
- const urbanGrid=new Uint8Array(321*321);
- for(let j=0;j<=320;j++)for(let i=0;i<=320;i++){
+ const townSize=limit/10+1,roughSize=limit/64;
+ const urbanGrid=new Uint8Array(townSize*townSize);
+ for(let j=0;j<townSize;j++)for(let i=0;i<townSize;i++){
    const x=i*20-limit,z=j*20-limit;
    const u=x+66*sin(z*.006)+28*cos((x+z)*.012),v=z+56*sin(x*.008);
    let field=0;
@@ -26,12 +27,12 @@ const Wilds=(()=>{
      const r=((u-cx)/rx)**2+((v-cz)/rz)**2;
      field=Math.max(field,smooth((1.32-r)/.59))
    }
-   urbanGrid[j*321+i]=Math.round(field*255)
+   urbanGrid[j*townSize+i]=Math.round(field*255)
  }
  function urban(x,z){
-   const u=cap((x+limit)/20,0,319.999),v=cap((z+limit)/20,0,319.999);
-   const i=u|0,j=v|0,k=j*321+i,a=u-i,b=v-j;
-   return ((1-b)*((1-a)*urbanGrid[k]+a*urbanGrid[k+1])+b*((1-a)*urbanGrid[k+321]+a*urbanGrid[k+322]))/255
+   const u=cap((x+limit)/20,0,townSize-1.001),v=cap((z+limit)/20,0,townSize-1.001);
+   const i=u|0,j=v|0,k=j*townSize+i,a=u-i,b=v-j;
+   return ((1-b)*((1-a)*urbanGrid[k]+a*urbanGrid[k+1])+b*((1-a)*urbanGrid[k+townSize]+a*urbanGrid[k+townSize+1]))/255
  }
  function district(x,z=0){
    const d=freewayDistance(x,z);
@@ -46,8 +47,8 @@ const Wilds=(()=>{
  }
  function traceExpress(g){
    g.beginPath();
-   for(const [axis,offset] of expressRoutes)for(let u=-3200;u<=3200;u+=40){
-     const v=offset+bend(u);g[u===-3200?"moveTo":"lineTo"](axis?u:v,axis?v:u)
+   for(const [axis,offset] of expressRoutes)for(let u=-limit;u<=limit;u+=40){
+     const v=offset+bend(u);g[u===-limit?"moveTo":"lineTo"](axis?u:v,axis?v:u)
    }
  }
  // Broad passes and terraces share one continuous surface with the tyres.
@@ -109,7 +110,7 @@ const Wilds=(()=>{
  }
  for(let i=0;i<pass.points.length-1;i++)pass.points[i].a=direction(pass.points[i],pass.points[i+1]);
  function surface(x,z,roaming,baseRelief=false){
-   if(roaming&&z< -limit)return passHeight(x,z);
+   if(roaming&&z< -roamLimit)return passHeight(x,z);
    const offset=abs(x-danger.x),along=abs(z-danger.z);
    if(offset<85&&along<danger.halfLength){
      const deck=7.6*smooth(1-along/danger.lip)*smooth((32-offset)/16);
@@ -121,7 +122,7 @@ const Wilds=(()=>{
    if(offset<85&&along<danger.halfLength)blend*=Math.max(smooth((offset-32)/53),smooth((along-195)/45));
    const elevation=roaming?roamLandscape(x,z):landscape(x,z);
    if(baseRelief)return 3+(elevation-3)*blend;
-   if(roaming)return 3+(elevation-3)*blend*smooth((z+limit)/160);
+   if(roaming)return 3+(elevation-3)*blend*smooth((z+roamLimit)/160);
    const town=urban(x,z);
    const lake=basin(x,z);
    const dry=lake?smooth((hypot(x-lake.x,z-lake.z)-118)/108):1;
@@ -225,12 +226,15 @@ const Wilds=(()=>{
  }
  // Preserve the obstacle seed sequence when the district relief changes.
  const originalHeight=(x,z)=>surface(x,z,false,true);
- const roughGrid=new Array(50*50).fill(null);
+ const roughGrid=new Array(roughSize*roughSize).fill(null);
  let roughSeed=8571;
  function roughRoll(){roughSeed=(Math.imul(roughSeed,1664525)+1013904223)>>>0;return roughSeed/4294967296}
- for(let i=0;i<roughGrid.length;i++){
-   const x=(i%50)*128-limit+30+Math.floor(roughRoll()*69);
-   const z=Math.floor(i/50)*128-limit+30+Math.floor(roughRoll()*69);
+ // Visit the original cells first to preserve all existing rock and mud locations.
+ for(const outer of [false,true])for(let i=0;i<roughGrid.length;i++){
+   const edge=Math.min(i%roughSize,Math.floor(i/roughSize),roughSize-1-i%roughSize,roughSize-1-Math.floor(i/roughSize));
+   if((edge<(limit-roamLimit)/128)!==outer)continue;
+   const x=(i%roughSize)*128-limit+30+Math.floor(roughRoll()*69);
+   const z=Math.floor(i/roughSize)*128-limit+30+Math.floor(roughRoll()*69);
    if(roughRoll()>.74||road(x,z)<49||runway(x,z,40)||water(x,z)||
       water(x-25,z)||water(x+25,z)||water(x,z-25)||water(x,z+25))continue;
    if(hypot(originalHeight(x+8,z)-originalHeight(x-8,z),originalHeight(x,z+8)-originalHeight(x,z-8))>5)continue;
@@ -239,7 +243,7 @@ const Wilds=(()=>{
  }
  function roughAt(x,z,margin=0){
    if(abs(x)>=limit||abs(z)>=limit)return 0;
-   const p=roughGrid[Math.floor((x+limit)/128)+50*Math.floor((z+limit)/128)];
+   const p=roughGrid[Math.floor((x+limit)/128)+roughSize*Math.floor((z+limit)/128)];
    if(!p)return 0;
    const u=p.swap?z-p.z:x-p.x,v=p.swap?x-p.x:z-p.z;
    if((u/(25+margin))**2+(v/(11+margin))**2>1)return 0;
@@ -261,7 +265,7 @@ const Wilds=(()=>{
    return 560*lane+bend(u)+(lane?0:(cross?-1:1)*bypass(u))
  }
  function roamRoad(x,z){
-   if(z< -limit)return passRoad(x,z);
+   if(z< -roamLimit)return passRoad(x,z);
    const i=Math.round((x-bend(z))/560),j=Math.round((z-bend(x))/560);
    return Math.min(abs(x-avenue(z,i,false)),abs(z-avenue(x,j,true)))
  }
@@ -402,7 +406,7 @@ const Wilds=(()=>{
  function match(random=Math.random,roam=false){
    const rand=n=>n*random(),point=(c,r,a)=>({x:c.x+sin(a)*r,z:c.z+cos(a)*r});
    const center={x:0,z:0},cars=[],boxes=[],duels=[],finishers=[];
-   const zone={...center,radius:3000,initial:3000,final:1100,delay:15,speed:19,grace:5};
+   const zone={...center,radius:3600,initial:3600,final:1320,delay:15,speed:19,grace:5};
    const radiusAt=t=>Math.max(zone.final,zone.initial-zone.speed*Math.max(0,t-zone.delay));
    const s={zone,cars,boxes,duels,finishers,phase:"hunt",time:0,alive:fieldSize,wins:0,notice:"",until:0,ready:0,view:0};
    function tell(text,t=3){s.notice=text;s.until=s.time+t}
@@ -431,19 +435,52 @@ const Wilds=(()=>{
    const u=rand(1600)-800,lane=pick([-1,0,1]),swap=random()<.5,sign=pick([-1,1]);
    const ahead=(d,offset)=>roadPoint(u+sign*d,lane,swap,offset);
    const spawn=ahead(0);
-   const hot=Array.from({length:3+Math.floor(rand(3))},(_,i)=>point(center,800+rand(1500),i*2.4+rand(1.6)));
-   for(let i=0;i<(roam?1:fieldSize);i++){
-     let p=spawn;
-     if(i===1)p=ahead(85+rand(60),pick([-6,6]));
-     if(i>1)for(let k=0;k<120;k++){
-       p=k<24&&random()<.4?point(pick(hot),100+rand(430),rand(2*PI)):point(center,300+rand(1880),rand(2*PI));
-       if(!water(p.x,p.z)&&!roughAt(p.x,p.z,5)&&!building(p.x,p.z,7)&&range(p,spawn)>350&&cars.every(b=>range(b,p)>185))break
+   const hot=Array.from({length:3+Math.floor(rand(3))},(_,i)=>point(center,960+rand(1800),i*2.4+rand(1.6)));
+   const roster=Array.from({length:roam?1:fieldSize},(_,i)=>starters[i%starters.length]);
+   // Keep an opening rival near the default drop without changing the fleet.
+   const nearby=roam?null:ahead(85+rand(60),pick([-6,6]));
+   const nearSlot=nearby?roster.findIndex((id,i)=>i>0&&isOffroad(id)===(district(nearby.x,nearby.z)===districts[0])):-1;
+   function landing(model){
+     const trail=isOffroad(model),city=!trail&&random()<.5;
+     function valid(p){
+       return range(p,zone)<zone.initial-150&&range(p,spawn)>350&&
+         !water(p.x,p.z)&&!roughAt(p.x,p.z,5)&&!building(p.x,p.z,7)&&!runway(p.x,p.z,10)&&
+         cars.every(b=>range(b,p)>185)
      }
-     const style=pick(["猎手","搜集者","冲刺手","截击手","领航员"]);
+     for(let k=0;k<120;k++){
+       let p=k<24&&random()<.4?point(pick(hot),100+rand(430),rand(2*PI)):
+         point(center,360+rand(2850),rand(2*PI));
+       if(trail){
+         if(district(p.x,p.z)!==districts[0]||isPaved(p.x,p.z))continue;
+         if(hypot(height(p.x+5,p.z)-height(p.x-5,p.z),height(p.x,p.z+5)-height(p.x,p.z-5))>4)continue
+       }else if(city&&k<40){
+         if(urban(p.x,p.z)<=.55){
+           const [x,z,rx,rz]=pick(towns);
+           p={x:x+(random()-.5)*rx*1.5,z:z+(random()-.5)*rz*1.5}
+         }
+         const axis=random()<.5?"x":"z";
+         p[axis]=Math.round(p[axis]/100)*100;
+         if(district(p.x,p.z)!==districts[2])continue
+       }else{
+         const [axis,offset]=pick(expressRoutes);
+         p=roadPoint(axis?p.x:p.z,offset/560,axis,rand(8)-4)
+       }
+       if(valid(p))return p
+     }
+     // A crowded landing zone must never force an unsafe last sample.
+     for(let x=-3000;x<=3000;x+=200)for(let z=-3000;z<=3000;z+=200){
+       const p={x,z};
+       if(valid(p)&&(district(x,z)===districts[0])===trail)return p
+     }
+     throw Error("No clear landing area")
+   }
+   for(let i=0;i<roster.length;i++){
+     const p=i===0?spawn:i===nearSlot?nearby:landing(roster[i]);
+     const style=pick(["猎手","搜集者","冲刺手","截击手","领航员","守圈手","机会派"]);
      const level=1;
      cars.push({...p,id:i,
-       a:i===0?direction(spawn,ahead(45)):i===1?direction(p,ahead(240)):rand(2*PI),
-       outside:0,v:0,level,model:starters[i%starters.length],alive:true,duel:null,cd:i?8+rand(8):20,boost:1,
+       a:i===0?direction(spawn,ahead(45)):i===nearSlot?direction(p,ahead(240)):rand(2*PI),
+       outside:0,v:0,level,model:roster[i],alive:true,duel:null,cd:i?8+rand(8):20,boost:1,
        style,skill:.84+rand(.145),search:(style==="搜集者"?395:style==="猎手"?165:250)+rand(75),
        launchSpeed:(style==="冲刺手"?5:10)+rand(9),steer:0,slip:0})
    }
@@ -479,8 +516,8 @@ const Wilds=(()=>{
    for(let k=0;boxes.length<count&&k<count*12;k++){
      const clustered=random()<.23;
      const p=clustered?point(pick(hot),rand(460),rand(2*PI)):
-       random()<.55?roadPoint(rand(5800)-2900,Math.floor(rand(11))-5,random()<.5,rand(20)-10):
-       {x:rand(5800)-2900,z:rand(5800)-2900};
+       random()<.55?roadPoint(rand(2*zone.initial)-zone.initial,Math.floor(rand(13))-6,random()<.5,rand(20)-10):
+       {x:rand(2*zone.initial)-zone.initial,z:rand(2*zone.initial)-zone.initial};
      if(range(p,zone)>zone.initial-150||water(p.x,p.z)||runway(p.x,p.z,10)||roughAt(p.x,p.z,5)||building(p.x,p.z,7)||range(p,spawn)<185||
         boxes.some(b=>(p.x-b.x)**2+(p.z-b.z)**2<dropSpacing**2))continue;
      // Reserve 80% of random slots for low tiers. Rescale the rest to
@@ -593,28 +630,57 @@ const Wilds=(()=>{
      me.cd=s.time+9;tell(keep?"已放弃换车  ·  保留当前座驾":"当前座驾  ·  Lv."+me.level,1.5);
      return true
    };
+   function duelChoice(winner,loser){
+     // Compare the same two offers a human would see, without rerolling the upgrade.
+     const upgrade=upgradeModel(winner,loser);
+     if(loser.level<winner.level||loser.model===winner.model)return upgrade;
+     const bias=terrainBias(winner.x,winner.z);
+     // A clear terrain match can outweigh one level, never two.
+     const score=id=>tiers[id]+(isOffroad(id)?.7:-.7)*bias;
+     return score(loser.model)>score(upgrade)?loser.model:upgrade
+   }
    function resolve(d,w){
      const lost=w===d.a?d.b:d.a;
      lost.alive=false;lost.rank=s.alive--;lost.duel=w.duel=null;
      duels.splice(duels.indexOf(d),1);w.cd=s.time+4;
-     if(lost===me){s.phase="over";s.defeat={model:w.model};return}
+     if(lost===me){s.phase="over";s.defeat={model:w.model};equip(w,duelChoice(w,lost));return}
      if(w===me){
        s.wins++;s.launch=null;s.until=0;
        s.reward={model:lost.model,level:lost.level,upgrade:upgradeModel(me,lost),start:s.time,end:s.time+8};
        return
      }
      s.feed={winner:w.model,loser:lost.model};s.feedUntil=s.time+3;
-     equip(w,lost.level>w.level+1?lost.model:upgradeModel(w,lost));
+     equip(w,duelChoice(w,lost));
    }
    // Estimate arrival from current heading and speed, without reading player inputs.
    function eta(c,p,dist){
      const turn=1-cos(direction(c,p)-c.a);
      return dist/(24+c.level*2.5+Math.max(0,c.v)*.25)+turn*1.7
    }
+   // Read visible motion and terrain only. Never use an unrevealed finish.
+   function opening(c,b,d){
+     if(d>600)return "";
+     if(c.style==="守圈手"&&zone.radius-range(b,zone)<640&&range(c,zone)+60<range(b,zone)
+       &&b.v>9&&cos(direction(b,zone)-b.a+b.slip)>.55)return "卡圈";
+     if(c.style==="机会派"&&d<400&&b.v<13&&(roughAt(b.x,b.z)||water(b.x,b.z)))return "趁隙追击";
+     return ""
+   }
+   function clearLine(c,p){
+     for(let i=1;i<=8;i++){
+       const x=c.x+(p.x-c.x)*i/8,z=c.z+(p.z-c.z)*i/8;
+       if(building(x,z,5)||water(x,z)||roughAt(x,z,2))return false
+     }
+     return true
+   }
+   // Keep the current district decisive, but soften the preference at its edges.
+   function terrainBias(x,z){
+     const vote=(u,v)=>district(u,v)===districts[0]?1:-1;
+     return (5*vote(x,z)+vote(x+85,z)+vote(x-85,z)+vote(x,z+85)+vote(x,z-85))/9
+   }
    function plan(){
      for(const c of cars){
        if(c===me||c.nextPlan>s.time||!free(c))continue;
-       // Distribute the 99 drivers' planning over a quarter second.
+       // Distribute the AI drivers' planning over a quarter second.
        c.nextPlan=s.time+(c.nextPlan===undefined?(1+c.id%15)/60:.25)-1e-8;
        const hunter=c.style==="猎手",collector=c.style==="搜集者",ambush=c.style==="截击手";
        const margin=zone.radius-range(c,zone);
@@ -623,47 +689,70 @@ const Wilds=(()=>{
          c.target=zone;c.tactic="回圈";continue
        }
        const ready=open()&&c.cd<=s.time;
-       let threat,rival,loot,closest=330,bestCost=Infinity,bestLoot=0;
+       const bias=terrainBias(c.x,c.z),preferTrail=bias>0;
+       const trail=isOffroad(c.model);
+       let threat,rival,loot,move,closest=330,bestCost=Infinity,bestLoot=0,rivalRisk=Infinity,edge=0;
        for(const b of cars){
          if(b===c||b.cd>s.time||!eligible(b))continue;
-         const d=range(c,b),risk=b.level-c.level;
-         if(risk>=(hunter?4:collector?2:3)&&d<closest){threat=b;closest=d}
-         const cost=eta(c,b,d)+risk*(hunter?1.55:.82)+(b===c.mark?-1.8:0)
+         const d=range(c,b),gap=b.level-c.level;
+         // Compare both vehicles on local terrain, without looking at the future finish.
+         const advantage=(Number(trail)-Number(isOffroad(b.model)))*bias;
+         const risk=gap-2.6*advantage;
+         const badMatch=advantage<-.5&&gap>0||advantage>.5&&gap>3;
+         if((badMatch||risk>=(hunter?4:collector?2:3))&&d<closest){threat=b;closest=d}
+         if(badMatch)continue;
+         const opportunity=opening(c,b,d);
+         const cost=eta(c,b,d)-(opportunity?4:0)+risk*(hunter?1.55:.82)+(b===c.mark?-1.8:0)
            +(range(b,zone)>zone.radius-350?4:0);
-         if(cost<bestCost){bestCost=cost;rival=b}
+         if(cost<bestCost){
+           bestCost=cost;rival=b;move=opportunity;rivalRisk=risk;edge=advantage
+         }
        }
        c.mark=rival;
        const gap=rival?range(c,rival):Infinity;
        const radius=c.search+(collector?155:0);
+       const needSwitch=isOffroad(c.model)!==preferTrail;
        for(const b of boxes){
-         if(b.used||b.level<=c.level||(b===boxes[0]&&s.time<8))continue;
+         if(b.used||b.level<c.level||(b===boxes[0]&&s.time<8))continue;
          const dist2=(c.x-b.x)**2+(c.z-b.z)**2;
          if(dist2>radius*radius)continue;
-         const dist=Math.sqrt(dist2);
-         if(dist<26){loot=b;break}
-         const time=eta(c,b,dist);
+         const match=isOffroad(b.model)===preferTrail;
+         const gain=b.level-c.level;
+         // A lateral swap is worthwhile only nearby, away from ambiguous district edges.
+         if(!gain&&(!match||!needSwitch||abs(bias)<.5||dist2>180*180))continue;
+         const dist=Math.sqrt(dist2),time=dist<26?0:eta(c,b,dist);
          if(range(b,zone)>radiusAt(s.time+time)-145)continue;
-         // Don't waste a detour on a crate another free driver will reach first.
-         const beaten=cars.some(o=>o!==c&&free(o)&&o.level<b.level&&range(o,b)<dist*1.3
+         const beaten=dist>=26&&cars.some(o=>o!==c&&free(o)&&o.level<b.level&&range(o,b)<dist*1.3
            &&eta(o,b,range(o,b))+.85<time&&cos(direction(o,b)-o.a)>.65);
-         const score=(b.level-c.level)/(time+2)*(beaten?.12:1)*(c.target===b?1.28:1);
+         const fit=(match?1:-1)*abs(bias);
+         const value=gain?gain*(1+.32*fit):.65;
+         const score=value/(time+2)*(beaten?.12:1)*(c.target===b?1.28:1);
          if(score>bestLoot){bestLoot=score;loot=b}
        }
        if(loot&&range(c,loot)<26){
-         loot.used=true;equip(c,loot.model);loot=null
+         loot.used=true;equip(c,loot.model);
+         // Re-evaluate both cars after a swap before committing to a duel.
+         c.nextPlan=s.time;c.target=null;c.mark=null;continue
        }
-       if(threat&&threat.level>=c.level+2&&closest<290&&s.time<95){
+       const canChallenge=ready&&gap<(hunter||edge>.5?169:145);
+       if(threat&&closest<290&&(!rival||s.time<95)&&!(canChallenge&&rivalRisk<=0)){
          // Blend the escape vector toward the safe side of the circle.
          const away=direction(threat,c),inward=direction(c,zone);
          const a=atan2(sin(away)+.65*sin(inward),cos(away)+.65*cos(inward));
          c.target=point(c,215,a);c.tactic="避战";continue
        }
        const upgrade=loot&&(collector||!ready||gap>260||bestLoot>(hunter?.85:.42));
-       if(ready&&gap<(hunter?169:145)&&(!upgrade||rival.level<=c.level)){
+       if(canChallenge&&(!upgrade||rivalRisk<=0)){
          start(c,rival);if(c.duel)continue
        }
        if(upgrade){c.target=loot;c.tactic="抢车包";continue}
        if(rival){
+         if(ready&&move){
+           const p=move==="卡圈"?point(rival,cap(rival.v*3.8,85,205),rival.a-rival.slip):{x:rival.x,z:rival.z};
+           if(range(p,zone)<radiusAt(s.time+4)-160&&(move!=="卡圈"||clearLine(c,p))){
+             c.target=p;c.tactic=move;continue
+           }
+         }
          const lead=Math.min(ambush?6:2.3,gap/(ambush?46:82))*Math.max(0,rival.v);
          const intercept=point(rival,lead,rival.a-rival.slip);
          c.target=range(intercept,zone)<radiusAt(s.time+3)-140?intercept:zone;
@@ -671,37 +760,116 @@ const Wilds=(()=>{
        }else{c.target=center;c.tactic="巡航"}
      }
    }
+   // Hold the passing side until clear. Do not swerve around a car at the finish.
+   function overtake(c,goal,remaining){
+     if(remaining<90||c.v<15)return;
+     const a=direction(c,goal),ux=sin(a),uz=cos(a);
+     let nearest=55,blocker;
+     for(const b of cars){
+       if(b===c||!b.alive||b.rank||b.lift||b.v>c.v-4)continue;
+       const x=b.x-c.x,z=b.z-c.z,along=x*ux+z*uz;
+       if(along<3||along>=nearest||abs(x*uz-z*ux)>4)continue;
+       if(b.v>6&&cos(b.a-b.slip-a)<.7)continue;
+       nearest=along;blocker=b
+     }
+     if(!blocker)return;
+     const side=(blocker.x-c.x)*uz-(blocker.z-c.z)*ux>0?-1:1;
+     for(const offset of [side*9,-side*9]){
+       const p=point(c,Math.max(21,nearest),a);
+       p.x+=uz*offset;p.z-=ux*offset;
+       if(s.phase==="hunt"&&range(p,zone)>radiusAt(s.time+2)-60)continue;
+       if(clearLine(c,p)&&!cars.some(b=>b!==c&&b.alive&&!b.rank&&range(b,p)<6))return p
+     }
+   }
    // Compare short two-leg paths. Keep a chosen line for several steering ticks.
    function raceLine(c,goal,remaining){
-     if(remaining<135){c.tactic="冲线";return goal}
-     if(c.destination===goal&&c.nextLine>s.time&&range(c,c.waypoint)>35)return c.waypoint;
-     const bearing=direction(c,goal),span=Math.min(345,remaining),ahead=point(c,span,bearing);
-     const navigator=c.style==="领航员",speedster=c.style==="冲刺手";
-     let best=Infinity,line=goal,action="直攻";
-     for(const offset of [0,-.28,.28,-.54,.54]){
-       const mid=point(c,span*.49,bearing+offset);
-       let cost=abs(offset)*(speedster?31:16),paved=0,prev=height(c.x,c.z);
-       for(const [a,b] of [[c,mid],[mid,ahead]]){
-         const step=range(a,b)/5;
-         for(let i=1;i<=5;i++){
-           const x=a.x+(b.x-a.x)*i/5,z=a.z+(b.z-a.z)*i/5;
-           const h=height(x,z),grade=(h-prev)/step;
-           const highway=isPaved(x,z);
-           if(highway)paved++;
-           if(building(x,z,6))cost+=115;
-           if(!highway&&roughAt(x,z))cost+=navigator?34:speedster?5:14;
-           cost+=step*(1+(water(x,z)?.48:0)-(highway?(isOffroad(c.model)?.045:navigator?.28:.19):0)
-             +Math.max(0,grade-.14)*(isOffroad(c.model)?.42:.72)+Math.max(0,abs(grade)-.47)*.65);
-           if(s.phase==="hunt"&&Math.hypot(x-zone.x,z-zone.z)>radiusAt(s.time+hypot(x-c.x,z-c.z)/45)-45)cost+=50;
-           prev=h
-         }
-       }
-       if(cost<best){
-         best=cost;line=offset?mid:goal;
-         action=paved>=3?"借道":offset?"绕行":"直攻"
+     if(c.passGoal===goal&&s.time<c.passUntil&&range(c,c.passPoint)>6
+       &&cos(direction(c,c.passPoint)-direction(c,goal))>.28)return c.passPoint;
+     if(c.passGoal!==goal||s.time>=c.scanAt){
+       c.passGoal=goal;c.scanAt=s.time+.2;c.passUntil=0;
+       const lane=overtake(c,goal,remaining);
+       if(lane){
+         c.tactic="变线超车";c.nextLine=0;c.passPoint=lane;c.passUntil=s.time+Math.min(1.4,range(c,lane)/c.v+.2);
+         return lane
        }
      }
-     c.destination=goal;c.nextLine=s.time+.83;c.waypoint=line;c.tactic=action;
+     return vehicleLine(c,goal,remaining,true)
+   }
+   // Compare routes over the same distance, including the cost of rejoining the target.
+   function vehicleLine(c,goal,remaining,racing){
+     if(remaining<(racing?110:85)){
+       if(racing)c.tactic="冲线";
+       c.nextLine=0;
+       return goal
+     }
+     const bearing=direction(c,goal);
+     if(c.nextLine>s.time&&c.routeModel===c.model&&c.racingLine===racing&&
+        (racing?c.destination===goal:range(c.destination,goal)<85)&&
+        range(c,c.waypoint)>28&&cos(direction(c,c.waypoint)-bearing)>.4)
+       return c.waypoint===c.destination?goal:c.waypoint;
+     const trail=isOffroad(c.model),span=Math.min(365,remaining),ahead=point(c,span,bearing);
+     const navigator=c.style==="领航员",speedster=c.style==="冲刺手";
+     const hunting=s.phase==="hunt",margin=zone.radius-range(c,zone);
+     const urgent=hunting&&margin<330;
+     let best=Infinity,line=goal,action="直攻";
+     function compare(path,turn){
+       let cost=turn*(speedster?31:16),paved=0,fast=0,valley=0,dirt=0;
+       let a=c,prev=height(c.x,c.z),travel=0;
+       for(const b of path){
+         const length=range(a,b);
+         if(length<.1)continue;
+         const n=Math.ceil(length/(racing?27:38)),step=length/n;
+         for(let i=1;i<=n;i++){
+           const x=a.x+(b.x-a.x)*i/n,z=a.z+(b.z-a.z)*i/n;
+           const h=height(x,z),grade=(h-prev)/step;
+           const surface=isPaved(x,z),highway=surface&&express(x,z);
+           const basin=!surface&&district(x,z)===districts[0];
+           if(surface)paved+=step;else dirt+=step;
+           if(highway)fast+=step;
+           if(basin)valley+=step;
+           // Prefer fast asphalt for sports cars and open valley floors for 4x4s.
+           const terrain=trail?(surface?1.19:basin?.79:.91):
+             highway?.68:surface?(navigator?.76:.81):1.29;
+           cost+=step*(terrain+(water(x,z)?1.3:0)+Math.max(0,grade-.14)*(trail?.42:.72)
+             +Math.max(0,abs(grade)-.47)*.8);
+           if(building(x,z,6))cost+=135;
+           if(!surface&&roughAt(x,z,3))cost+=navigator?46:speedster?22:34;
+           travel+=step;
+           if(hunting&&hypot(x-zone.x,z-zone.z)>radiusAt(s.time+travel/42)-45)cost+=75;
+           if(cost>=best)return;
+           prev=h
+         }
+         a=b
+       }
+       if(cost<best){
+         best=cost;line=path.length===1?goal:path[0];
+         action=fast>span*.35?"高速":paved>span*.35?"公路":valley>dirt*.5?"山谷":"土路"
+       }
+     }
+     compare([ahead],0);
+     for(const offset of urgent?[-.25,.25]:[-.28,.28,-.54,.54]){
+       compare([point(c,span*.47,bearing+offset),ahead],abs(offset))
+     }
+     // Follow the actual road centreline through bends instead of sampling only straight chords.
+     if(!trail&&!urgent){
+       for(const cross of [false,true]){
+         const u=cross?c.x:c.z,v=cross?c.z:c.x;
+         const delta=(cross?ahead.x:ahead.z)-u;
+         if(abs(delta)<span*.56)continue;
+         const sign=Math.sign(delta),lane=Math.round((v-bend(u))/560);
+         const along=Math.min(abs(delta)*.8,span*.76);
+         const pathAt=t=>roadPoint(u+sign*t,lane,cross);
+         const join=Math.min(65,along*.55),entry=pathAt(join);
+         if(range(c,entry)>span*.47||range(entry,goal)>remaining-15)continue;
+         const path=[entry];
+         for(let t=join+55;t<along-15;t+=55)path.push(pathAt(t));
+         path.push(pathAt(along),ahead);
+         compare(path,abs(Math.sin(direction(c,entry)-bearing)))
+       }
+     }
+     c.destination=goal;c.routeModel=c.model;c.racingLine=racing;
+     c.nextLine=s.time+(racing?.65:.9);c.waypoint=line;c.routeSurface=action;
+     if(racing)c.tactic=action;
      return line
    }
    function drive(c,dt,keys){
@@ -710,7 +878,8 @@ const Wilds=(()=>{
      if(c.rank||(roam&&s.time<s.ready))return;
      let steer=Number(!!keys.a)-Number(!!keys.d),throttle=keys.w?1:keys.s?-1:0,boost=keys.shift,slide=keys[" "];
      if(ai){
-       let target=goal?raceLine(c,goal,range(c,goal)):c.target||center;
+       const aim=goal||c.target||center;
+       let target=goal?raceLine(c,goal,range(c,goal)):d||s.phase==="final"?aim:vehicleLine(c,aim,range(c,aim),false);
        if(!s.track&&urban(c.x,c.z)>.1){
          const a=direction(c,target),reach=Math.min(range(c,target),72);
          for(let r=5;r<reach;r+=7){
@@ -724,7 +893,7 @@ const Wilds=(()=>{
          }
        }
        const da=direction(c,target)-c.a,err=atan2(sin(da),cos(da));
-       const remaining=range(c,goal||target),angle=abs(err);
+       const remaining=range(c,aim),angle=abs(err);
        const cornerSpeed=cap(48/(1+angle*4),9,48);
        steer=cap(err*3.6,-1,1);throttle=angle>.25&&c.v>cornerSpeed?-1:1;
        // Release the button between bursts so the shared tank can recharge.
@@ -734,8 +903,11 @@ const Wilds=(()=>{
        const reserve=escape||sprint||behind?0:goal?(c.style==="冲刺手"?.36:.17):.45;
        if(c.boost<=reserve)c.charging=true;
        if(c.boost>=reserve+.16||sprint||escape||behind)c.charging=false;
-       boost=!c.charging&&c.boost>reserve&&angle<.18&&c.v>c.launchSpeed
-         &&(goal||escape||remaining>230||c.tactic==="截击");
+       // A trailing car can accelerate into a shallow paved bend at moderate speed.
+       const catchUp=behind&&angle<.44&&c.v<36&&isPaved(c.x,c.z)&&isPaved(target.x,target.z);
+       if(catchUp)throttle=1;
+       boost=!c.charging&&c.boost>reserve&&(angle<.18||catchUp)&&c.v>c.launchSpeed
+         &&(goal||escape||remaining>230||c.tactic==="截击"||c.tactic==="趁隙追击"||c.tactic==="卡圈");
        slide=false
      }
      const battle=!roam&&!s.track,fast=battle&&express(c.x,c.z);
@@ -812,9 +984,9 @@ const Wilds=(()=>{
        const decay=Math.exp(-dt*5*surfaces[c.surface].grip);
        c.shoveX*=decay;c.shoveZ*=decay
      }
-     const north=roam?pass.north:-limit;
-     if(abs(c.x)>limit||c.z<north||c.z>limit){
-       c.x=cap(c.x,-limit,limit);c.z=cap(c.z,north,limit);c.v*=.4;
+     const bound=roam?roamLimit:limit,north=roam?pass.north:-bound;
+     if(abs(c.x)>bound||c.z<north||c.z>bound){
+       c.x=cap(c.x,-bound,bound);c.z=cap(c.z,north,bound);c.v*=.4;
        if(ai)c.a=direction(c,center);else tell("地图边界 · 请掉头",1)
      }
      if(airborne||takeoff){
@@ -881,6 +1053,6 @@ const Wilds=(()=>{
    };
    return s
  }
- return {isOffroad,towns,urbanGrid,urban,expressRoutes,freewayDistance,traceExpress,districts,district,blocks,building,express,street,streetHalfWidth,isPaved,roughGrid,roughAt,pass,surfaceAt,contact,danger,runway,roamHeight,roamRoad,avenue,fieldSize,dropMin,dropMax,dropSpacing,lakes,shore,water,match,tiers,bend,road,height,range,direction,limit}
+ return {townSize,roughSize,roamLimit,isOffroad,towns,urbanGrid,urban,expressRoutes,freewayDistance,traceExpress,districts,district,blocks,building,express,street,streetHalfWidth,isPaved,roughGrid,roughAt,pass,surfaceAt,contact,danger,runway,roamHeight,roamRoad,avenue,fieldSize,dropMin,dropMax,dropSpacing,lakes,shore,water,match,tiers,bend,road,height,range,direction,limit}
 })();
 if(typeof module!=="undefined")module.exports=Wilds;

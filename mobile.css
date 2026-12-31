@@ -101,3 +101,25 @@ nav button{pointer-events:auto}
   #inspect{bottom:max(2%,var(--bottom))}
   section{top:42%;max-height:76dvh;width:min(340px,46vw)}
 }
+#droneUI{position:fixed;inset:0;z-index:10;touch-action:none;user-select:none;cursor:grab;color:#fff;font:600 13px "Microsoft YaHei",sans-serif;--inset:max(14px,env(safe-area-inset-bottom))}
+#droneUI:active{cursor:grabbing}
+.flightTop,#flightData,.flightHelp,.flightTouch,#flightPad,.flightHeight{position:absolute}
+.flightTop{top:max(14px,env(safe-area-inset-top));left:max(12px,env(safe-area-inset-left));right:max(12px,env(safe-area-inset-right));display:flex;gap:7px;align-items:center}
+.flightStatus,#droneUI button,.flightHelp,.flightTouch,#flightData{background:#071422da;border:1px solid #bddfff44;border-radius:10px;padding:10px 14px;white-space:nowrap}
+#droneUI button{position:static;cursor:pointer;color:white;font:inherit;min-height:42px}
+#droneUI #droneExit{background:#9ef6df;color:#062a29}
+.flightStatus{margin-right:auto;pointer-events:none}
+#droneUI b{display:inline;color:#9ef6df;font:inherit;letter-spacing:2px}
+.flightStatus span{margin-left:12px;color:#d1dfee;font-size:11px}
+#flightData{top:calc(max(14px,env(safe-area-inset-top)) + 49px);left:max(12px,env(safe-area-inset-left));font:12px monospace;pointer-events:none}
+.flightHelp,.flightTouch{bottom:var(--inset);left:50%;transform:translateX(-50%);font-size:12px;pointer-events:none}
+#flightPad,.flightHeight,.flightTouch{display:none}
+@media (pointer:coarse),(max-width:760px){
+  .flightHelp{display:none}
+  #flightPad{display:grid;place-items:center;bottom:calc(var(--inset) + 19px);left:max(18px,env(safe-area-inset-left));width:112px;height:112px;border-radius:50%;background:#0d1c2b75;border:2px solid #fff9}
+  #flightPad i{width:42px;height:42px;border-radius:50%;background:#bdfff3bd;box-shadow:0 2px 12px #06132255}
+  .flightHeight{display:grid;gap:9px;right:max(18px,env(safe-area-inset-right));bottom:calc(var(--inset) + 19px)}
+  .flightHeight button{height:49px}
+  .flightTouch{display:block;padding:5px 8px;font-size:11px}
+  @media (max-width:430px){.flightStatus span{display:none}#droneUI button{padding:7px 11px}.flightTouch{bottom:4px}}
+}

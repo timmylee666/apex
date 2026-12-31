@@ -88,11 +88,12 @@ function royaleScene(T,getCar,art,fx,workshopRoad){
  // Project onto the rendered ground, including slopes and jump crests.
  const contactPose={value:new T.Vector4()},contactWheels={value:new T.Vector4()},contactLift={value:0};
  // Pack local offsets, patch type and orientation for the ground shader.
- const roughData=new Uint8Array(50*50*4);
+ const {roughSize,townSize,limit:mapEdge}=Wilds;
+ const roughData=new Uint8Array(roughSize*roughSize*4);
  Wilds.roughGrid.forEach((p,i)=>{
-   if(p)roughData.set([(p.x+3200)%128,(p.z+3200)%128,p.kind,p.swap?255:0],4*i)
+   if(p)roughData.set([(p.x+mapEdge)%128,(p.z+mapEdge)%128,p.kind,p.swap?255:0],4*i)
  });
- const roughMap=new T.DataTexture(roughData,50,50);
+ const roughMap=new T.DataTexture(roughData,roughSize,roughSize);
  roughMap.needsUpdate=true;
  const footprintData=new Uint8Array(64*64*4);
  for(const b of Wilds.blocks){
@@ -100,7 +101,7 @@ function royaleScene(T,getCar,art,fx,workshopRoad){
    footprintData.set([b.w,b.d,Math.round(b.h),255],4*index)
  }
  const lotMap=new T.DataTexture(footprintData,64,64);lotMap.needsUpdate=true;
- const townMap=new T.DataTexture(Wilds.urbanGrid,321,321,T.RedFormat);
+ const townMap=new T.DataTexture(Wilds.urbanGrid,townSize,townSize,T.RedFormat);
  townMap.unpackAlignment=1;townMap.minFilter=townMap.magFilter=T.LinearFilter;townMap.needsUpdate=true;
  const land=new T.MeshLambertMaterial({color:0xffffff});
  land.onBeforeCompile=shader=>{
@@ -159,9 +160,9 @@ function royaleScene(T,getCar,art,fx,workshopRoad){
       float ledge=smoothstep(.096,.235,incline+.09*(erosion-.5)+.085*(grain2-.5)+.00028*valley.y);
       vec3 stone=mix(vec3(.092,.095,.088),vec3(.44,.409,.344),smoothstep(.17,.8,grain1+.15*bedding+.31*(erosion-.5)));
       meadow=mix(mix(meadow,turf,.84),stone*(.54+.9*gravel),ledge);
-      vec2 grid=(p+3200.)/128.;
-      vec4 patchInfo=texture2D(roughMap,(floor(grid)+.5)/50.);
-      if(patchInfo.b>.001&&max(abs(p.x),abs(p.y))<3200.){
+      vec2 grid=(p+${mapEdge}.)/128.;
+      vec4 patchInfo=texture2D(roughMap,(floor(grid)+.5)/${roughSize}.);
+      if(patchInfo.b>.001&&max(abs(p.x),abs(p.y))<${mapEdge}.){
         vec2 localP=fract(grid)*128.-floor(patchInfo.rg*255.+.5);
         if(patchInfo.a>.5)localP=localP.yx;
         float edge=length(localP/vec2(25.,11.))+.14*(gravel-.5);
@@ -276,7 +277,7 @@ function royaleScene(T,getCar,art,fx,workshopRoad){
     vec3 soil=mix(vec3(.38,.30,.21)*(.52+gravel),meadow,smoothstep(10.5,13.6+wave,edge));
     asphalt=mix(asphalt,vec3(.23,.19,.155),smoothstep(9.3,10.3,edge)*grain1);
     diffuseColor.rgb=mix(asphalt,soil,smoothstep(9.94,10.28,edge))*(.72+.56*fleck);
-    float town=texture2D(townMap,(p/20.+160.5)/321.).r;
+    float town=texture2D(townMap,(p/20.+${townSize/2})/${townSize}.).r;
     // The city grid and express routes use the same asphalt, curb and markings.
     float roadHalfWidth=${Wilds.streetHalfWidth.toFixed(1)};
     float townBlend=smoothstep(.1,.93,town)*(1.-smoothstep(1.5,7.,abs(valley.y-3.)));
@@ -475,8 +476,8 @@ function royaleScene(T,getCar,art,fx,workshopRoad){
    }
    grass.count=n;grass.instanceMatrix.needsUpdate=true;if(grass.instanceColor)grass.instanceColor.needsUpdate=true
  }
- for(let i=0;i<64000;i++){
-   const x=rnd()*6400-3200,z=rnd()*6400-3200;
+ for(let i=0;i<mapEdge*mapEdge/160;i++){
+   const x=(rnd()*2-1)*mapEdge,z=(rnd()*2-1)*mapEdge;
    if(Wilds.runway(x,z,12)||road(x,z)<17||Wilds.water(x,z))continue;
    const k=cell(x,z);if(!veg.has(k))veg.set(k,[]);
    veg.get(k).push({x,z,y:height(x,z),origY:height(x,z),size:.59+rnd()*.85,bush:rnd()<.48,tint:rnd()})
@@ -488,7 +489,7 @@ function royaleScene(T,getCar,art,fx,workshopRoad){
    groveSeed=(Math.imul(1664525,groveSeed)+1013904223)>>>0;
    return groveSeed/4294967296
  }
- for(let a=-3200;a<3200;a+=10)for(let b=-3200;b<3200;b+=10){
+ for(let a=-mapEdge;a<mapEdge;a+=10)for(let b=-mapEdge;b<mapEdge;b+=10){
    const x=a+1+8*groveRandom(),z=b+1+8*groveRandom();
    const stand=Math.sin(x*.023+1.6*Math.sin(z*.019))+.63*Math.cos(z*.036-x*.009)+.4*Math.sin((x+z)*.061);
    if(groveRandom()>Math.min(.94,.04+.76*Math.max(0,stand+.08)))continue;
@@ -549,8 +550,8 @@ function royaleScene(T,getCar,art,fx,workshopRoad){
    if(!scenery.has(key))scenery.set(key,[]);
    scenery.get(key).push(p)
  }
- for(let axis=0;axis<2;axis++)for(let lane=-5;lane<=5;lane++){
-   for(let u=-3100;u<3100;u+=142){
+ for(let axis=0;axis<2;axis++)for(let lane=-6;lane<=6;lane++){
+   for(let u=100-mapEdge;u<mapEdge-100;u+=142){
      const start=u+rnd()*48,side=rnd()<.5?-1:1;
      const isCone=rnd()<.23,offset=side*(isCone?11.8:15.5);
      function point(v){
@@ -1992,7 +1993,10 @@ function royaleScene(T,getCar,art,fx,workshopRoad){
      prior=s;s.blockedLanding=blockedLanding;s.hit=s.track?null:hit;broken.clear();chips.length=0;propKey=patchKey=null;for(const p of fallen)p.broken=false;fallen.clear();last="";backdropKey=null;
    }
    const state=s;
-   if(s.opening)s=AirDrop.flight(s);
+   if(s.opening){
+     if(s.opening.selecting)for(const actor of actors)actor.visible=actor.userData.contact.visible=false;
+     s=AirDrop.flight(s)
+   }
    const m=s.me,goal=s.visibleGoal(m);
 
    wall.visible=s.phase==="hunt"&&!s.roam&&!state.opening&&Math.abs(range(m,s.zone)-s.zone.radius)<1250;

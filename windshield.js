@@ -209,7 +209,7 @@ function createWindshield(){
   function update(now){
     const dt=paused?0:clamp((now-lastTime)/1000,0,.1);
     lastTime=now;
-    const inside=!garage&&!inMenu&&!session.done&&viewMode===cockpitView;
+    const inside=!raceDrone.active&&!garage&&!inMenu&&!session.done&&viewMode===cockpitView;
     if(lastCar!==car||inMenu){
       lastCar=car;drops.length=0;budget=phase=wait=0;
     }
