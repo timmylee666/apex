@@ -93,6 +93,53 @@ function makeWorld(){
     m.position.set(p.x+p.cos*b.x,pose?.height||0,-p.z+p.sin*b.x);
     m.rotation.set(pose?.pitch||0,-p.h-b.angle-b.slip,0,"YXZ");
   }
+  // Reuse the roadside equipment across deployments and restarts.
+  let checkpoint,renderPatrolFlight;
+  function drawPoliceTrap(trap){
+    if(!trap){if(checkpoint)checkpoint.root.visible=false;return}
+    if(!checkpoint){
+      const root=new T.Group(),spikes=new T.Group(),barrier=new T.Group();
+      scene.add(root);root.add(spikes,barrier);
+      const black=new T.MeshPhongMaterial({color:0x172132});
+      const orange=new T.MeshBasicMaterial({color:0xff691b});
+      const white=new T.MeshBasicMaterial({color:0xfff4ce});
+      const lamp=new T.MeshBasicMaterial({color:0xffc235});
+      const steel=new T.MeshPhongMaterial({color:0xbfcad7,shininess:85});
+      function part(group,geo,mat,x,y,z){
+        const obj=new T.Mesh(geo,mat);obj.position.set(x,y,z);group.add(obj);return obj
+      }
+      const block=(group,mat,x,y,z,w,h,d)=>part(group,new T.BoxGeometry(w,h,d),mat,x,y,z);
+      block(spikes,black,0,.075,0,7.3,.14,.65);
+      const teeth=new T.InstancedMesh(new T.ConeGeometry(.096,.235,6),steel,48);
+      const mat=new T.Matrix4();
+      for(let i=0;i<48;i++)teeth.setMatrixAt(i,mat.makeTranslation(-3.53+i*.15,.25,i%2?.14:-.14));
+      spikes.add(teeth);
+      for(let i=0;i<10;i++)block(spikes,i%2?orange:white,(i-4.5)*.73,.094,.34,.73,.13,.05);
+      for(const x of [-3.18,0,3.18]){
+        block(barrier,black,x,.11,0,.52,.22,1.04);
+        block(barrier,steel,x,.7,0,.16,1.3,.15)
+      }
+      for(const y of [.47,1.13]){
+        block(barrier,white,0,y,0,7.3,.32,.17);
+        for(let i=-4;i<=4;i++)block(barrier,orange,i*.8,y,.094,.39,.32,.04).rotation.z=-.44
+      }
+      for(const x of [-3.48,3.48]){
+        block(root,black,x,.46,0,.16,.92,.18);
+        part(root,new T.CylinderGeometry(.14,.15,.27,10),lamp,x,1.04,0)
+      }
+      const sign=new T.Group();root.add(sign);
+      block(sign,black,0,1.85,0,2.35,.86,.13);
+      for(const x of [-.64,0,.64])for(const side of [-1,1])
+        block(sign,lamp,x,1.85+side*.145,.08,.48,.13,.04).rotation.z=-side*.78;
+      block(root,black,0,.8,0,.13,1.6,.13);
+      checkpoint={root,spikes,barrier,sign,lamp}
+    }
+    const {root,spikes,barrier,sign,lamp}=checkpoint;
+    root.visible=true;spikes.visible=trap.kind==="spikes";barrier.visible=!spikes.visible;
+    place(root,{s:trap.s,x:-trap.safe*2.85,angle:0,slip:0});
+    sign.scale.x=trap.safe;
+    lamp.color.setHex(Math.sin(session.elapsed*10)>0?0xffd348:0xff761a)
+  }
   const art=alpine(T,scene,renderer,sun);
   const terrain=terrainArt(T,renderer,scene),fx=compositor(T,renderer,scene,camera);
   const mirror=reflections(T,renderer,scene,camera,terrain);
@@ -434,6 +481,14 @@ function makeWorld(){
     }
     return cache[id];
   }
+  const patrols=[],newPatrol=policeFleet(T,reflection,contact);
+  function patrol(i){
+    if(!patrols[i]){
+      const model=newPatrol(i%2===1,i);
+      scene.add(model.root);cars.push(model);patrols[i]=model
+    }
+    return patrols[i]
+  }
   getCar(selected);
   function warmGrid(){
     if(!inMenu||garage||modes[mode].solo)return;
@@ -629,6 +684,10 @@ function makeWorld(){
       renderer.setDrawingBufferSize(W,H,ratio);
     }
     changeRoute();
+    const air=!inMenu&&!garage&&!watching&&!film&&session.pursuit?.air;
+    if(air&&!renderPatrolFlight)renderPatrolFlight=createPatrolHelicopter(T,scene);
+    renderPatrolFlight?.(air,session.elapsed);
+    drawPoliceTrap(!inMenu&&!garage&&!watching&&!film&&session.pursuit?.trap);
     if(route===5)landscapes[route].userData.nyDetail(quality);
     if(!garage)terrain.detail(route,quality);
     if(route===4)landscapes[route].userData.sprint.visible=mode==="drag"&&!inMenu&&!garage&&!watching;
@@ -672,6 +731,11 @@ function makeWorld(){
     }
 
     (show?[preview]:[car,...bots]).forEach((b,i)=>{
+      if(b.police){
+        const unit=patrol(i-1);
+        place(unit.root,b);unit.root.visible=true;unit.animate(b,session.elapsed);
+        return
+      }
       const m=i?getCar(b.id):current;
       rivalDetail(m,lightMode&&i>0);
       if(garage){m.root.position.set(0,0,0);m.root.rotation.set(0,0,0)}else place(m.root,b);
@@ -708,8 +772,8 @@ function makeWorld(){
         puff.scale.multiplyScalar(Math.exp(elapsed*1.54));
       }
       tireEffects(current,car,elapsed,effect,false);
-      for(const bot of bots){
-        const model=byId[bot.id];
+      for(const [index,bot] of bots.entries()){
+        const model=bot.police?patrols[index]:byId[bot.id];
         if(Math.abs(gap(car,bot))<85)tireEffects(model,bot,elapsed);
         else model.previousAxle=null;
       }
@@ -728,6 +792,11 @@ function makeWorld(){
       filmCamera(camera,root.position,car);
     }else if(flying){
       raceDrone.pose(camera,root.position,track.at(car.s).h+car.angle);
+    }else if(!show&&session.pursuit?.rear){
+      const a=track.at(car.s).h+car.angle;
+      camera.position.set(root.position.x-Math.sin(a)*2.7,root.position.y+1.65,root.position.z+Math.cos(a)*2.7);
+      camera.lookAt(root.position.x-Math.sin(a)*22,root.position.y+.9,root.position.z+Math.cos(a)*22);
+      camera.fov=portrait?74:55;
     }else if(inside){
       current.driverEye.getWorldPosition(camera.position);
       current.driverEye.getWorldQuaternion(camera.quaternion);

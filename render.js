@@ -382,8 +382,8 @@ function hud(){
   const rank=session.netRank||positionInRace(car,bots,session);
   const ko=mode==="knockout",drift=mode==="drift",solo=modes[mode].solo;
   const remaining=(ko?session.cut:90)-session.elapsed;
-  const timer=ko||drift?Math.max(0,remaining):mode==="open"?car.time:session.elapsed;
-  const sub=session.online?"好友竞速":mode==="drag"?"直线加速":ko?"下次淘汰":drift?"剩余时间":mode==="circuit"?"第 "+Math.min(3,car.lap)+" / 3 圈":mode==="trial"?"单圈计时":"LAP "+car.lap;
+  const timer=session.pursuit||ko||drift?Math.max(0,remaining):mode==="open"?car.time:session.elapsed;
+  const sub=session.pursuit?(session.pursuit.finalPush?"最后突围":"警察追逐"):session.online?"好友竞速":mode==="drag"?"直线加速":ko?"下次淘汰":drift?"剩余时间":mode==="circuit"?"第 "+Math.min(3,car.lap)+" / 3 圈":mode==="trial"?"单圈计时":"LAP "+car.lap;
   const personal=session.online?"单圈冲线":mode==="open"?format(best):drift?eventBest+" 分":ko?(eventBest?"第 "+eventBest+" 名":"—"):format(eventBest);
   const fade=g.createLinearGradient(0,0,310,0);
   fade.addColorStop(0,"#051120ec");fade.addColorStop(.69,"#071320cf");fade.addColorStop(1,"#07132000");
@@ -402,8 +402,8 @@ function hud(){
     }
   }
   label(routes[route].name+"   /   "+sub,23,46,15);
-  label(timer?format(timer):"00:00.000",21,84,34,(drift||ko)&&timer<10?accent:"white","left","monospace");
-  label(session.online?personal:"最佳    "+personal,23,110,14,"#c1d8e5","left","monospace");
+  label(session.pursuit?.finalPush?format(Math.max(0,session.pursuit.duration+30-session.elapsed)):timer?format(timer):"00:00.000",21,84,34,(drift||ko)&&timer<10?accent:"white","left","monospace");
+  label(session.pursuit?bots.length+" 辆警车 · 最近 "+Math.round(session.pursuit.nearest)+" m":session.online?personal:"最佳    "+personal,23,110,14,"#c1d8e5","left","monospace");
   poly(accent,0,132,79,132,70,165,0,165);
   poly(dark,84,132,208,132,199,165,75,165);
   if(mode==="drag"){
@@ -441,8 +441,39 @@ function hud(){
     if(viewMode!==cockpitView)speedDial(w,h);
     g.restore();return;
   }
+  if(session.pursuit){
+    const p=session.pursuit,warning=p.arrest>0;
+    label(warning?"被围堵":p.air.holding?"甩脱暂停":p.escape?"甩脱中":"追击中",10,155,16);
+    label(warning?Math.min(100,Math.floor(p.arrest/3*100))+"% 抓捕":p.escape?Math.max(0,p.hold-p.escape).toFixed(1)+" 秒逃脱":"拉开 "+p.clearance+" 米",89,155,16);
+    box(warning?"#ff3459":"#37dcff",0,165,200*(warning?p.arrest/3:p.escape?p.escape/p.hold:Math.min(1,p.nearest/p.clearance)),4);
+    const air=p.air;
+    box(dark,w-210,178,190,28);
+    const alert=air.locked&&!p.finalPush;
+    const status=p.finalPush?"最后突围 · 锁定失效":alert?"空中锁定 · 警车加速围堵":
+      air.evaded&&session.elapsed<air.searchUntil?"已摆脱照射 · 加速甩脱":"警用直升机 · "+(air.focus?"追踪中":"搜索中");
+    label(status,w-199,197,14,alert?"#ff7766":"#a2deff");
+    if(alert){
+      box("#781920e8",w/2-119,64,238,32);
+      label((air.holding?"甩脱暂停":"空中锁定")+"  ·  快速变线摆脱",w/2,86,17,"#fff","center");
+    }
+    if(!p.finalPush)box(air.locked?"#ff5348":"#7bdcff",w-210,204,190*air.focus/1.2,3);
+    if(p.trap||p.feedbackUntil>session.elapsed){
+      const trap=p.trap,ready=trap&&car.x*trap.safe>=1.8;
+      const color=ready?"#62ffbe":"#ffb341";
+      box(dark,0,258,225,trap?64:36);
+      if(trap){
+        label((trap.kind==="spikes"?"破胎钉带":"警方路障")+" · "+Math.ceil(trap.distance)+" m",12,282,17,color);
+        label((trap.safe>0?"靠右  ▶▶":"◀◀  靠左")+(ready?"  保持车道":"  立即避让"),12,307,17,color)
+      }else label(p.feedback,12,282,16,"white")
+    }else if(p.warningUntil>session.elapsed||p.finalPush&&session.elapsed<95){
+      box(dark,0,260,224,36);
+      label(p.finalPush?"拉开 50 米保持 3 秒":"前方警车拦截 · 变线避让",10,284,16,"#ffae47")
+    }
+  }else{
   label(solo?(drift?"漂移":"计时"):"P"+rank+" / "+(session.netCount||(ko?bots.length+1:4)),14,155,17);
-  label(session.online||mode==="trial"?Math.floor(car.s/track.n*100)+"% 完成":"漂移   "+Math.floor(car.score),93,154,15,Math.abs(car.slip)>.14?accent:"white");  g.save();g.translate(w-115,102);g.scale(.28,-.28);
+  label(session.online||mode==="trial"?Math.floor(car.s/track.n*100)+"% 完成":"漂移   "+Math.floor(car.score),93,154,15,Math.abs(car.slip)>.14?accent:"white");
+  }
+  g.save();g.translate(w-115,102);g.scale(.28,-.28);
   const mapScale=route===5?.53:route===2?.43:route===4?.5:1,center=route===5?-16:route===2?-33:route===4?25:210;
   if(mapTrack!==track){
     mapTrack=track;mapPath=new Path2D();
@@ -453,9 +484,19 @@ function hud(){
   }
   g.lineJoin="round";g.strokeStyle=dark;g.lineWidth=30;g.stroke(mapPath);
   g.strokeStyle="white";g.lineWidth=12;g.stroke(mapPath);
+  if(session.pursuit?.air){
+    const a=track.at(session.pursuit.air.s);
+    g.save();g.translate((a.x-center)*mapScale,a.z*mapScale);
+    g.strokeStyle="#112039";g.lineWidth=22;g.beginPath();g.moveTo(-29,0);g.lineTo(29,0);g.moveTo(0,-29);g.lineTo(0,29);g.stroke();
+    g.strokeStyle="#7be4ff";g.lineWidth=11;g.stroke();g.restore()
+  }
+  if(session.pursuit?.trap){
+    const a=track.at(session.pursuit.trap.s);
+    g.fillStyle="#ffb341";g.fillRect((a.x-center)*mapScale-21,a.z*mapScale-21,42,42)
+  }
   for(const b of bots){
     const a=track.at(b.s);g.beginPath();g.arc((a.x-center)*mapScale,a.z*mapScale,19,0,7);
-    g.fillStyle=b.color;g.fill();g.lineWidth=5;g.strokeStyle=dark;g.stroke();
+    g.fillStyle=b.police?(Math.sin(session.elapsed*11)>0?"#ff3151":"#348aff"):b.color;g.fill();g.lineWidth=5;g.strokeStyle=dark;g.stroke();
   }
   g.strokeStyle="white";
   const p=track.at(car.s);

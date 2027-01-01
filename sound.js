@@ -342,12 +342,32 @@ function createSound(ctx){
       event(ambience,"triangle",470,115,.026,.45,side,.06);
     }
   }
+  let siren,rotorGain;
   function update(){
     const t=time(),zone=garage?-1:route,reset=previousModel!==selected||previousCar!==car||previousZone!==zone;
     const racing=!garage&&!inMenu,preview=t-previewStart;
     const finished=racing&&session.done;
     set(outcomeBus.gain,document.hidden||muted?0:loudness*.76,.012);
     const live=!document.hidden&&(!racing||!paused||finished)&&!muted;
+    const pursuit=session.pursuit;
+    if(pursuit?.air&&!rotorGain){
+      rotorGain=gain(mix,0);
+      const chop=gain(rotorGain,.56),pulse=node("Oscillator",gain(chop.gain,.43),{type:"sine",frequency:17.2});
+      pulse.start();
+      noise(chop,108,1.6)(1.3);
+      noise(chop,480,.85)(.27);
+      node("Oscillator",gain(chop,.13),{type:"triangle",frequency:69}).start()
+    }
+    if(rotorGain)set(rotorGain.gain,live&&pursuit?.air?.height?(.19+.27*(1-Math.abs(Math.cos(session.elapsed*.296)))):0,.09);
+    if(pursuit&&!siren){
+      const level=gain(mix,0),tone=node("Oscillator",level,{type:"triangle",frequency:660});
+      tone.start();siren={level,tone}
+    }
+    if(siren){
+      const near=live&&pursuit?Math.max(0,1-pursuit.nearest/195):0;
+      set(siren.level.gain,.085*near*near,.08);
+      if(near)set(siren.tone.frequency,780+245*Math.sin(t*4.8),.035)
+    }
     set(volume.gain,live?loudness*.76:0,.025);
     if(!live){
       if(finished)lastResult=session;

@@ -168,6 +168,9 @@ $("#mode").onchange=e=>{
   refresh();
 };
 $("#difficulty").onchange=e=>{difficulty=Number(e.target.value);storeValue("apex-difficulty",difficulty);refresh()};
+$("#policeOpen").onclick=()=>{
+  mode="pursuit";refresh();start()
+};
 $("#retry").onclick=start;$("#backMenu").onclick=home;
 let tune=setup(selected),drafts,backup;
 function resetClimate(){
@@ -318,12 +321,13 @@ function refresh(){
   nav.classList.toggle("sprint",sprint);
   $("#tracks").hidden=sprint;$("#tracks").previousElementSibling.hidden=sprint;
   for(const button of nav.querySelectorAll("[data-key]"))button.hidden=sprint&&["a","d"," "].includes(button.dataset.key);
-  if(sprint)$("#hint").textContent="北京长安街　 /　 1 对 1　 /　 "+(touch?"按住氮气加速":"Shift 氮气加速");
+  if(mode==="pursuit")$("#hint").textContent=routes[route].name+" · 警察追逐 · 甩开 180 米保持 5 秒，90 秒后限时 30 秒甩开 50 米保持 3 秒";
+  else if(sprint)$("#hint").textContent="北京长安街　 /　 1 对 1　 /　 "+(touch?"按住氮气加速":"Shift 氮气加速");
   else $("#hint").textContent=routes[route].tag+"　 /　 "+(solo?"单人挑战":difficulty===3?"4 车竞速 · 对手满改":"4 车竞速")+"　 /　 "+eventHint;
   [...$("#climate").children].forEach((b,i)=>b.setAttribute("aria-pressed",String(i===weather.mode)));
   $("#forecast").textContent=climates[weather.mode].hint;
   $("#droneOpen").hidden=!raceDrone.available();
-  $("#angle").textContent=views[viewMode].name;
+  $("#angle").textContent=session.pursuit?(session.pursuit.rear?"前视":"后视"):views[viewMode].name;
   $("#lapHeli").hidden=!world;
   $("#lapHeli").textContent=viewMode===heliView?"退出航拍":"航拍";
   $("#lapHeli").setAttribute("aria-pressed",String(viewMode===heliView));
@@ -355,7 +359,7 @@ function start(){
   playback=null;lapTape=mode==="trial"?{length:0,blocks:[]}:null;
   inMenu=false;garage=false;
   session=newEvent(mode);
-  car=fresh();bots=modes[mode].solo?[]:grid(selected,difficulty);Object.assign(config,tune);
+  car=fresh();bots=mode==="pursuit"?startPursuit(session,car,selected,difficulty):modes[mode].solo?[]:grid(selected,difficulty);Object.assign(config,tune);
   if(mode==="drag")stageSprint(session,car,bots,difficulty);
   setClimate(weather.mode);
   record="apex-best-"+(route===2?"shanghai3184":route)+"-"+selected+"-weather-"+weather.mode;best=read(record,0);
@@ -364,6 +368,13 @@ function start(){
   pause(false);
 }
 function finishEvent(){
+  if(session.pursuit){
+    $("#raceEarned").hidden=true;
+    $("#resultMode").textContent=routes[route].name+"  /  警察追逐";
+    $("#resultTitle").textContent=session.pursuit.result;
+    $("#resultStats").textContent="坚持 "+session.elapsed.toFixed(1)+" 秒　·　出动 "+bots.length+" 辆警车";
+    pause(true);return
+  }
   campaign.finish();
   const drift=mode==="drift",ko=mode==="knockout";
   const value=drift?Math.floor(car.score):ko?session.place:session.elapsed;
@@ -409,6 +420,12 @@ function tickRace(dt){
   if(lapTape)recordTrial();
   advanceClimate(dt);
   const lap=step(car,keys,dt);
+  if(session.pursuit){
+    updateInstruments(car,selected,keys);
+    tickPursuit(session,car,bots,dt);
+    if(session.done)finishEvent();
+    return
+  }
   if(lap){
     if(mode==="open")wildTitles.recordRace(session);
     session.rewardText=driftRewards.completeLap();
@@ -492,6 +509,7 @@ $("#resume").onclick=()=>pause(false);
 $("#restart").onclick=start;
 overlay.oncancel=e=>{e.preventDefault();pause(false)};
 function cameraChange(next){
+  if(session.pursuit&&!Number.isInteger(next)&&!inMenu){session.pursuit.rear=!session.pursuit.rear;refresh();return}
   if(playback?.tv)toggleBroadcast();
   if(viewMode!==heliView)groundView=viewMode;
   viewMode=Number.isInteger(next)?next:(viewMode+1)%(world?views.length:heliView);

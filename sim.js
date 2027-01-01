@@ -404,8 +404,9 @@ const difficulties=[
   {name:"专家",pace:.995,brake:.96,shift:5.3,margin:6.4,tune:.55,arc:.62,attack:.86,react:.04},
   {name:"冠军",pace:1,brake:.99,shift:6,margin:5.8,tune:1,arc:.84,attack:1,react:.032}
 ];
-function grid(selected=0,level=1){
-  return [1,2,3].map((offset,i)=>{
+function grid(selected=0,level=1,count=3){
+  return Array.from({length:count},(_,i)=>{
+    const offset=i+1;
     let id=selected;
     for(let step=0;step<offset;step++)do{id=(id+1)%fleet.length}while(fleet[id].brand==="Bugatti");
     const stock=fleet[id],lane=i%2?2.3:-2.3;
@@ -415,7 +416,7 @@ function grid(selected=0,level=1){
     const spec={...stock,engine:upgrade(stock.engine,13),
       brake:upgrade(stock.brake,20),grip:upgrade(stock.grip,18)};
     return {...fresh(),id,spec,s:7+i*7,x:lane,color:spec.paint,lane,skill,
-      pace:skill.pace*[.99,1,.965][i],burst:0,boostWait:0,lateral:0,driftDir:0,handTime:0,planIn:0,passing:null};
+      pace:skill.pace*[.99,1,.965][i%3],burst:0,boostWait:0,lateral:0,driftDir:0,handTime:0,planIn:0,passing:null};
   });
 }
 function gap(a,b){
@@ -510,12 +511,13 @@ function driftCorner(b,clear,dt){
 }
 // Choose a burst only when both the braking plan and the passing lane
 // leave room to accelerate. Release between bursts, just like a Shift press.
-function rivalNitrous(b,speed,blocked,hand,dt){
+function rivalNitrous(b,speed,blocked,hand,dt,ahead){
   const attack=b.skill.attack;
   b.boostWait=Math.max(0,b.boostWait-dt);
   const margin=speed-b.v;
   const open=!blocked&&!hand&&!b.hit&&b.v>8&&Math.abs(b.slip)<.27&&
     Math.abs(b.x)<4.95&&margin>1.2;
+  if(b.airSupport&&open&&!b.boostWait&&ahead>15&&b.nitro>.05)b.burst=Math.max(b.burst,.35);
   if(!b.burst&&open&&!b.boostWait&&!b.boostEmpty){
     const passing=b.passing&&gap(b,b.passing)>0;
     const reserve=passing?.09:.26-.12*attack;
@@ -590,6 +592,28 @@ function race(player,bots,dt){
       lane+=(side*clamp(side*lane,3.3,4.8)-lane)*merge;
       if(b.s>hazard.s-65)speed=Math.min(speed,40);
     }
+    if(b.police&&!player.flight){
+      // Only the lead interceptor blocks. Support cars stagger on either flank.
+      const side=b.lane>0?1:-1;
+      const predicted=player.x+clamp(player.v*Math.sin(player.angle)*(b.airSupport?.83:.45),-3,3);
+      if(ahead>0&&ahead<(b.airSupport?130:95)){
+        lane=clamp(predicted+(b.role==="tail"?0:side*2.65),-5,5);
+        if(ahead<13&&player.v<6)speed=Math.min(speed,player.v+Math.max(0,ahead-6))
+      }else if(ahead<=0&&ahead> -130){
+        if(b.role==="block"){
+          if(ahead< (b.airSupport?-17:-28))b.blockLane=clamp(predicted,-4,4);
+          lane=b.blockLane??player.x;
+          speed=Math.min(speed,Math.max(0,player.v*.68))
+        }else{
+          lane=clamp(player.x+side*2.65,-5,5);
+          speed=Math.min(speed,player.v+clamp((ahead+6)*.65,-12,3))
+        }
+      }
+    }
+    if(b.trap){
+      const dist=gap(b,b.trap);
+      if(dist>0&&dist<125)lane=b.trap.safe*3.9
+    }
     const shiftLimit=Math.min(Math.max((b.passing||(ahead>0&&ahead<12))?1.5:0,b.v*.23),b.skill.shift*weather.grip);
     // Steer into the slide to hold the planned line instead of drifting wide.
     const correction=b.slip*b.v*.12;
@@ -620,7 +644,7 @@ function race(player,bots,dt){
     const lateral=b.lateral-b.slip*b.v*.12;
     b.x=clamp(b.x+lateral*dt,-5.25,5.25);
     b.angle=Math.atan2(lateral,Math.max(5,b.v));
-    const boost=rivalNitrous(b,speed,blocked,hand,dt);
+    const boost=rivalNitrous(b,speed,blocked,hand,dt,ahead);
     const drive=b.spec.engine*weather.drive*b.pace+boost-.55-b.spec.drag*b.v**2;
     // Feed throttle through the slide instead of charging a second speed
     // penalty after the controller has already reached its braking target.
@@ -704,7 +728,138 @@ function sprintTick(event,player,rival,input,dt){
     if(!event.dnf)player.s=dragEnd;
   }
 }
+function startPursuit(event,player,selected,difficulty){
+  const squad=grid(selected,difficulty,6);
+  const pressure=[0,.45,.75,1][difficulty];
+  for(const [i,b] of squad.entries()){
+    b.police=true;b.color=i%2?"#e5edf5":"#172438";
+    b.role=i===0?"tail":"flank";
+    b.pace=Math.max(.9,b.pace)+pressure*.045;
+    b.spec.engine=Math.max(b.spec.engine,11.5+pressure*2);
+    b.spec.grip=Math.max(b.spec.grip,14+pressure*3);
+    b.s=track.n-26-i*12;b.v=20;
+  }
+  player.v=20;
+  event.pursuit={air:{x:0,focus:0,locked:false,searchUntil:0,callAfter:0,s:43,spot:7,side:6,height:14},deployAt:3,deployments:0,nearest:26,escape:0,arrest:0,duration:90,next:12-4*pressure,
+    interval:17-6*pressure,pressure,clearance:180,hold:5,reserve:squad.splice(difficulty===0?2:3),rear:false};
+  return squad
+}
+// A single deployment blocks one side. Keep the opposite lane clear through the pass.
+function policeTrap(event,player,bots,dt){
+  const p=event.pursuit,t=event.elapsed;
+  if(p.flatUntil>t)player.v*=Math.exp(-.38*dt);
+  if(!p.trap&&t>=p.deployAt&&!player.flight&&player.v>9&&!p.finalPush){
+    const lead=clamp(player.v*3.4+55,155,315);
+    for(let d=lead;d<=lead+160;d+=20){
+      const s=(player.s+d)%track.n;
+      if(hazard&&Math.abs(gap({s},hazard))<220+hazard.length)continue;
+      if(track===routes[2].path&&s>bridge.retry-200&&s<bridge.flat+175)continue;
+      if(Math.abs(track.get(Math.floor(s)).curve)>.016||bots.some(b=>Math.abs(gap(b,{s}))<14))continue;
+      const safe=player.x>0?-1:1;
+      p.trap={s,safe,kind:p.deployments++%2?"barrier":"spikes",distance:d};
+      break
+    }
+    p.deployAt=t+.4
+  }
+  const trap=p.trap;
+  if(!trap)return;
+  const distance=gap(player,trap);
+  trap.distance=distance;
+  for(const b of bots)b.trap=trap;
+  if(distance>1.9)return;
+  const clear=player.flight||player.x*trap.safe>=1.8;
+  if(!clear){
+    player.boostFx=0;player.boosting=false;
+    if(trap.kind==="spikes"){
+      player.v*=.74;p.flatUntil=t+2.5;player.hit=2.5
+    }else{
+      player.v*=.42;player.slip=0;player.hit=.85
+    }
+  }
+  p.feedback=clear?"成功避开陷阱":trap.kind==="spikes"?"压中钉带 · 轮胎受损":"撞上路障 · 车速骤降";
+  p.feedbackUntil=t+(clear?1.25:trap.kind==="spikes"?2.5:1.7);
+  p.trap=null;p.deployAt=t+10-p.pressure*5;
+  for(const b of bots)b.trap=null
+}
+function patrolFlight(event,player,bots,dt){
+  const t=event.elapsed,a=event.pursuit.air;
+  const wave=Math.cos(t*.296);
+  const lead=53*wave;
+  a.s=(player.s+lead+track.n)%track.n;
+  a.side=3.9*Math.cos(t*.58);
+  a.height=12.8+1.55*Math.sin(t*.91)+4*(1-wave*wave)+(track===routes[2].path?deckHeight(a.s):0);
+  // The searchlight sweeps the road, then follows with a lag that can be outrun.
+  const p=event.pursuit,wasLocked=a.locked;
+  // While locked the gimbal lags a lane change. Breaking contact buys a full escape window.
+  const scan=t<a.searchUntil?1:wasLocked?0:clamp((Math.cos(t*.77)+.25)*1.6,0,1);
+  a.x+=((player.x*(1-scan)+5*Math.sin(t*2.15)*scan)-a.x)*(1-Math.exp(-dt*(wasLocked?.52:2.6)));
+  a.scan=wasLocked?0:Math.min(scan,(a.scan??1)+dt*3);
+  const offset=8*a.scan;
+  a.spot=(player.s+offset)%track.n;
+  const lit=!player.flight&&Math.hypot(offset,a.x-player.x)<(wasLocked?2.45:3.35);
+  a.focus=clamp(a.focus+(lit?dt:-3*dt),0,1.2);
+  a.locked=lit&&a.focus>=1.19;
+  if(wasLocked&&(!lit||t>=a.releaseAt)){
+    a.locked=false;a.focus=0;
+    a.evaded=!lit;
+    a.searchUntil=t+(a.evaded?4.2:2.1);
+  }
+  if(a.locked&&!wasLocked){
+    a.releaseAt=t+3.6;
+    if(t<p.duration){
+      // Bring forward one scheduled interceptor, with spacing between callouts.
+      if(p.reserve.length&&t>=(a.callAfter||0)){
+        p.next=Math.min(p.next,t+.65);
+        a.callAfter=t+14;
+      }
+      for(const b of bots)if(gap(b,player)>15){
+        b.boostWait=0;
+        b.nitro=Math.min(1,b.nitro+.45);
+      }
+    }
+  }
+  for(const b of bots)b.airSupport=a.locked&&t<p.duration
+}
+function tickPursuit(event,player,bots,dt){
+  const p=event.pursuit;
+  event.elapsed+=dt;
+  if(p.reserve.length&&event.elapsed>=p.next){
+    const b=p.reserve[0];
+    b.s=(player.s+clamp(player.v*2.35,100,210))%track.n;
+    if(p.trap&&Math.abs(gap(b,p.trap))<=40)b.s=(p.trap.s+60)%track.n;
+    if(!bots.some(o=>Math.abs(gap(b,o))<10)&&!(track===routes[2].path&&bridgeGap(b.s))){
+      for(const old of bots)if(old.role==="block")old.role="flank";
+      b.role="block";b.blockLane=clamp(player.x,-4,4);b.x=b.blockLane;
+      b.v=clamp(player.v*.55,12,38);bots.push(p.reserve.shift());p.next=event.elapsed+p.interval;
+      p.warningUntil=event.elapsed+2.5
+    }
+  }
+  patrolFlight(event,player,bots,dt);
+  policeTrap(event,player,bots,dt);
+  race(player,bots,dt);
+  const distances=bots.filter(b=>!b.flight).map(b=>Math.hypot(gap(player,b),player.x-b.x));
+  p.nearest=Math.min(track.n,...distances);
+  if(!p.finalPush&&event.elapsed>=p.duration-1e-8){
+    p.finalPush=true;p.clearance=50;p.hold=3;
+    // Pursuers running low on boost leave a window to break away.
+    for(const b of bots){b.pace*=.88;b.boostWait=1e6}
+  }
+  p.air.holding=p.air.locked&&!p.finalPush&&p.nearest>=p.clearance;
+  if(!player.flight){
+    if(p.nearest<p.clearance)p.escape=0;
+    else if(!p.air.holding)p.escape+=dt;
+  }
+  const boxed=distances.filter(d=>d<=16).length>=2;
+  const trapped=!player.flight&&p.nearest<=14&&Math.abs(player.v)<(boxed?13+4*p.pressure:7);
+  p.arrest=trapped?p.arrest+dt*(boxed?1.4:1):Math.max(0,p.arrest-dt*2);
+  if(p.arrest>=3-1e-8||p.escape>=p.hold-1e-8||event.elapsed>=p.duration+30-1e-8){
+    p.result=p.arrest>=3-1e-8?"被捕":p.escape<p.hold-1e-8?"突围超时":p.finalPush?"突围成功":"成功甩脱";
+    event.done=true;event.place=(p.result==="被捕"||p.result==="突围超时")?2:1
+  }
+}
+if(typeof module!=="undefined")Object.assign(module.exports,{startPursuit,tickPursuit});
 const modes={
+  pursuit:{name:"警察追逐",hint:"甩开 180 米保持 5 秒。90 秒后须在最后 30 秒内甩开 50 米保持 3 秒。空中锁定会暂停甩脱并呼叫拦截，快速变线摆脱。最后突围不受锁定影响。按箭头避开破胎钉带和路障，低速被围堵时抓捕更快。"},
   open:{name:"自由竞速",hint:"四车同场，不限圈数，刷新最佳单圈。"},
   drag:{name:"直线加速赛",hint:"长安街 · 402 米双车对决。按住油门开始倒计时，绿灯起跑，自动保持车道。30 秒内冲线。"},
   circuit:{name:"三圈竞速",hint:"四车跑满三圈，按冲线顺序排名。"},
